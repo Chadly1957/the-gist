@@ -157,6 +157,15 @@ const NAV_ITEMS = [
     ),
   },
   {
+    href: "/admin/rewards/readers",
+    label: "Rewards",
+    icon: (
+      <svg className="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+        <path strokeLinecap="round" strokeLinejoin="round" d="M20 12v9H4v-9M2 7h20v5H2zM12 21V7M12 7s-1.5-4-4.5-4S4 7 12 7zm0 0s1.5-4 4.5-4S20 7 12 7z" />
+      </svg>
+    ),
+  },
+  {
     href: "/admin/wordy",
     label: "Games",
     icon: (
