@@ -2,6 +2,7 @@
 import { workspaceFetch } from "@/lib/workspace-client";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import WsBadge from "@/app/admin/components/WsBadge";
+import Link from "next/link";
 
 import { useCallback, useEffect, useState } from "react";
 
@@ -249,8 +250,13 @@ export default function ReaderPointsPage() {
                 {readers.map((r) => (
                   <tr key={r.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
                     <td className="px-5 py-3">
-                      <div className="font-medium text-gray-800">{r.email}</div>
-                      {r.firstName && <div className="text-xs text-gray-400">{r.firstName}</div>}
+                      <Link
+                        href={`/admin/rewards/readers/${r.id}?ws=${r.workspace.slug}`}
+                        className="hover:underline"
+                      >
+                        <div className="font-medium text-gray-800">{r.email}</div>
+                        {r.firstName && <div className="text-xs text-gray-400">{r.firstName}</div>}
+                      </Link>
                     </td>
                     {wsSel === "all" && (
                       <td className="px-5 py-3">
