@@ -654,14 +654,21 @@ function ImageBlockFields({
       const fd = new FormData();
       fd.append("file", file);
       const res = await workspaceFetch("/api/admin/upload", { method: "POST", body: fd });
-      const data = await res.json();
+      let data: { url?: string; error?: string } = {};
+      try {
+        data = await res.json();
+      } catch {
+        throw new Error("Upload failed. The server rejected the file, possibly because it is too large.");
+      }
       if (!res.ok) {
         setUploadError(data.error || "Upload failed.");
-      } else {
+      } else if (data.url) {
         onChange({ ...c, url: data.url });
+      } else {
+        setUploadError("Upload failed.");
       }
-    } catch {
-      setUploadError("Upload failed. Check your connection.");
+    } catch (err) {
+      setUploadError(err instanceof Error ? err.message : "Upload failed. Check your connection.");
     } finally {
       setUploading(false);
       if (fileRef.current) fileRef.current.value = "";
@@ -699,7 +706,7 @@ function ImageBlockFields({
           </label>
         </div>
         {uploadError && <p className="text-xs text-red-500 mt-1">{uploadError}</p>}
-        <p className="text-xs text-gray-400 mt-1">Paste a URL or upload an image (max 5MB). Uploaded images are stored in Supabase Storage.</p>
+        <p className="text-xs text-gray-400 mt-1">Paste a URL or upload an image. Uploaded images are stored in Supabase Storage.</p>
       </div>
 
       {/* Alt text */}

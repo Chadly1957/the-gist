@@ -45,9 +45,6 @@ export async function POST(req: NextRequest) {
   if (file.type !== "image/png" && file.type !== "image/jpeg" && file.type !== "image/webp" && file.type !== "image/gif") {
     return NextResponse.json({ error: "Image must be a PNG, JPG, WebP, or GIF." }, { status: 400 });
   }
-  if (file.size > 5 * 1024 * 1024) {
-    return NextResponse.json({ error: "Image must be under 5MB." }, { status: 400 });
-  }
 
   const r2 = getR2Client();
   const bucket = process.env.R2_BUCKET_NAME;

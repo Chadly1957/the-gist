@@ -247,7 +247,7 @@ function renderImage(content: Record<string, unknown>): string {
   const pb = Number(content.paddingBottom ?? 0);
   const pl = Number(content.paddingLeft ?? 0);
   const hasNoPadding = pt === 0 && pr === 0 && pb === 0 && pl === 0;
-  const imgStyle = `max-width:100%;height:auto;display:block;${hasNoPadding ? "" : "border-radius:6px;"}`;
+  const imgStyle = `width:100%;max-width:100%;height:auto;display:block;${hasNoPadding ? "" : "border-radius:6px;"}`;
   return `
     <div style="padding:${pt}px ${pr}px ${pb}px ${pl}px;">
       <img src="${content.url}" alt="${content.alt || ""}" style="${imgStyle}" />

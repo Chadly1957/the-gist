@@ -211,7 +211,7 @@ function WorkspaceEditor({
       <div className="grid grid-cols-2 gap-3">
         <BrandingPicker
           label="Logo"
-          hint="Nav logo. PNG/JPG/WebP/GIF, under 5MB."
+          hint="Nav logo. PNG/JPG/WebP/GIF."
           currentUrl={workspace.logoUrl}
           preview={logoPreview}
           removed={logoRemoved}
@@ -221,7 +221,7 @@ function WorkspaceEditor({
         />
         <BrandingPicker
           label="Hero image"
-          hint="Homepage hero photo. PNG/JPG/WebP/GIF, under 5MB."
+          hint="Homepage hero photo. PNG/JPG/WebP/GIF."
           currentUrl={workspace.heroImageUrl}
           preview={heroPreview}
           removed={heroRemoved}
@@ -234,7 +234,7 @@ function WorkspaceEditor({
       <div className="grid grid-cols-2 gap-3">
         <BrandingPicker
           label="Deals logo"
-          hint="The Gist Deals portal header. PNG/JPG/WebP/GIF, under 5MB."
+          hint="The Gist Deals portal header. PNG/JPG/WebP/GIF."
           currentUrl={workspace.dealsLogoUrl}
           preview={dealsLogoPreview}
           removed={dealsLogoRemoved}
@@ -244,7 +244,7 @@ function WorkspaceEditor({
         />
         <BrandingPicker
           label="Deals email header"
-          hint="Wide banner at the top of the weekly deals email. PNG/JPG/WebP/GIF, under 5MB."
+          hint="Wide banner at the top of the weekly deals email. PNG/JPG/WebP/GIF."
           currentUrl={workspace.dealsEmailHeaderUrl}
           preview={dealsHeaderPreview}
           removed={dealsHeaderRemoved}
