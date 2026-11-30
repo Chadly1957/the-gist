@@ -42,8 +42,8 @@ export async function POST(req: NextRequest) {
   if (!file.type.startsWith("image/")) {
     return NextResponse.json({ error: "File must be an image." }, { status: 400 });
   }
-  if (file.type !== "image/png" && file.type !== "image/jpeg" && file.type !== "image/webp") {
-    return NextResponse.json({ error: "Image must be a PNG, JPG, or WebP." }, { status: 400 });
+  if (file.type !== "image/png" && file.type !== "image/jpeg" && file.type !== "image/webp" && file.type !== "image/gif") {
+    return NextResponse.json({ error: "Image must be a PNG, JPG, WebP, or GIF." }, { status: 400 });
   }
   if (file.size > 5 * 1024 * 1024) {
     return NextResponse.json({ error: "Image must be under 5MB." }, { status: 400 });
@@ -56,7 +56,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Image uploads are not configured right now. Please try again later." }, { status: 500 });
   }
 
-  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
+  const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : file.type === "image/gif" ? "gif" : "jpg";
   const key = `branding/${workspaceId}/${kind}-${Date.now()}.${ext}`;
   const buffer = Buffer.from(await file.arrayBuffer());
   await r2.send(new PutObjectCommand({
