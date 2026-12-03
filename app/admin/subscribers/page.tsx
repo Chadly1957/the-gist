@@ -57,6 +57,12 @@ export default function ListsPage() {
   const [latestResult, setLatestResult] = useState<{ sent: number; skipped: number } | null>(null);
   const latestFileRef = useRef<HTMLInputElement>(null);
 
+  // Inline email correction (newsletter tab only).
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [editEmail, setEditEmail] = useState("");
+  const [editError, setEditError] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
+
   useEffect(() => {
     workspaceFetch("/api/admin/workspaces").then(async (r) => {
       if (r.ok) setWorkspaces((await r.json()).workspaces || []);
@@ -129,6 +135,39 @@ export default function ListsPage() {
       body: JSON.stringify({ id }),
     });
     fetchNewsletter(search, newsPage);
+  }
+
+  function startEdit(sub: Subscriber) {
+    setEditingId(sub.id);
+    setEditEmail(sub.email);
+    setEditError("");
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditEmail("");
+    setEditError("");
+  }
+
+  async function saveEdit(id: string) {
+    setEditError("");
+    setSavingEdit(true);
+    try {
+      const res = await workspaceFetch("/api/admin/subscribers", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, email: editEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setEditError(data.error || "Could not save that email.");
+        return;
+      }
+      cancelEdit();
+      fetchNewsletter(search, newsPage);
+    } finally {
+      setSavingEdit(false);
+    }
   }
 
   function parseCSV(text: string): { email: string; firstName?: string }[] {
@@ -423,7 +462,26 @@ export default function ListsPage() {
                 <tbody>
                   {subscribers.map((sub) => (
                     <tr key={sub.id} className="border-b border-gray-100 last:border-0 hover:bg-gray-50">
-                      <td className="px-5 py-3 font-medium text-gray-800">{sub.email}</td>
+                      <td className="px-5 py-3 font-medium text-gray-800">
+                        {editingId === sub.id ? (
+                          <div>
+                            <input
+                              type="email"
+                              value={editEmail}
+                              onChange={(e) => setEditEmail(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === "Enter") saveEdit(sub.id);
+                                if (e.key === "Escape") cancelEdit();
+                              }}
+                              className="w-full min-w-56 px-2 py-1 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                              autoFocus
+                            />
+                            {editError && <p className="text-xs text-red-600 mt-1">{editError}</p>}
+                          </div>
+                        ) : (
+                          sub.email
+                        )}
+                      </td>
                       <td className="px-5 py-3">
                         <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">Newsletter</span>
                       </td>
@@ -445,15 +503,45 @@ export default function ListsPage() {
                         </span>
                       </td>
                       <td className="px-5 py-3 text-right">
-                        <button
-                          onClick={() => handleDelete(sub.id, sub.email)}
-                          className="text-gray-300 hover:text-red-500 transition-colors"
-                          title="Remove subscriber"
-                        >
-                          <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                            <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                          </svg>
-                        </button>
+                        {editingId === sub.id ? (
+                          <span className="inline-flex items-center gap-1">
+                            <button
+                              onClick={() => saveEdit(sub.id)}
+                              disabled={savingEdit}
+                              className="px-2 py-1 text-xs font-semibold rounded-md bg-green-600 text-white hover:bg-green-700 disabled:opacity-50"
+                            >
+                              {savingEdit ? "Saving…" : "Save"}
+                            </button>
+                            <button
+                              onClick={cancelEdit}
+                              disabled={savingEdit}
+                              className="px-2 py-1 text-xs font-semibold rounded-md border border-gray-200 text-gray-600 hover:bg-gray-50 disabled:opacity-50"
+                            >
+                              Cancel
+                            </button>
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1">
+                            <button
+                              onClick={() => startEdit(sub)}
+                              className="text-gray-300 hover:text-gray-600 transition-colors"
+                              title="Edit email"
+                            >
+                              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                              </svg>
+                            </button>
+                            <button
+                              onClick={() => handleDelete(sub.id, sub.email)}
+                              className="text-gray-300 hover:text-red-500 transition-colors"
+                              title="Remove subscriber"
+                            >
+                              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+                                <path strokeLinecap="round" strokeLinejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                              </svg>
+                            </button>
+                          </span>
+                        )}
                       </td>
                     </tr>
                   ))}
