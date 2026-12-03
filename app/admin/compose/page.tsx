@@ -368,20 +368,34 @@ export default function ComposePage() {
     setSending(true);
     setSendResult(null);
 
-    const res = await workspaceFetch("/api/admin/newsletter/send", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        subject,
-        templateId: selectedTemplateId,
-        articleIds: selectedArticles.map((a) => a.id),
-        blurb,
-        newsletterDate,
-      }),
-    });
-    const data = await res.json();
-    setSendResult({ ok: res.ok, message: data.message || data.error || "Unknown error" });
-    setSending(false);
+    try {
+      const res = await workspaceFetch("/api/admin/newsletter/send", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject,
+          templateId: selectedTemplateId,
+          articleIds: selectedArticles.map((a) => a.id),
+          blurb,
+          newsletterDate,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setSendResult({ ok: res.ok, message: data.message || data.error || "Unknown error" });
+    } catch {
+      // The send itself runs for minutes on a large list, and the request
+      // can be cut off (e.g. Cloudflare's 100s proxy timeout) while the
+      // server keeps sending in the background. Never leave the button
+      // stuck, and never retry here: a second send would deliver the
+      // issue twice. Check Recent Sends before sending again.
+      setSendResult({
+        ok: false,
+        message:
+          "The send request was interrupted, but the newsletter may still be sending in the background. Check Recent Sends before sending again.",
+      });
+    } finally {
+      setSending(false);
+    }
   }
 
   async function handleTestSend() {
