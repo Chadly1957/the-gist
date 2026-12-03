@@ -5,6 +5,7 @@ import { workspaceFetch } from "@/lib/workspace-client";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Link from "@/components/workspace/WorkspaceLink";
 import SiteHeader from "@/components/SiteHeader";
+import { COUPON_BOOK_PRICE_CENTS } from "@/lib/coupon-book";
 
 interface ProductCard {
   id: string;
@@ -67,10 +68,27 @@ export default function ProductsPage() {
 
         {loading || guidesLoading ? (
           <p className="text-center text-gray-400 mt-12">Loading...</p>
-        ) : products.length === 0 && guides.length === 0 ? (
-          <p className="text-center text-gray-400 mt-12">Nothing here yet. Check back soon.</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6 mt-10">
+            {/* The Gist Deals is not a Product row and never goes through
+                product checkout; like the guides below, its card links to
+                its own buy page (/deals), where the annual checkout flow
+                is the only purchase path. It is always for sale, so the
+                shop is never empty. */}
+            <Link href="/deals" className="border rounded-2xl overflow-hidden hover:shadow-lg transition-shadow block">
+              <div className="w-full h-48 bg-green-800 flex flex-col items-center justify-center px-6 text-center">
+                <div className="text-[11px] font-bold tracking-[0.2em] uppercase text-green-200">Save at places you already shop</div>
+                <div className="mt-2 text-2xl font-bold text-white" style={{ fontFamily: "Georgia, serif" }}>The Gist Deals</div>
+              </div>
+              <div className="p-4">
+                <div className="font-bold text-lg text-gray-900">The Gist Deals</div>
+                <div className="text-sm text-gray-500 mt-1">Every deal worth knowing about, in one little book on your phone.</div>
+                <div className="mt-3 font-semibold text-gray-900">
+                  {money(COUPON_BOOK_PRICE_CENTS)}
+                  <span className="ml-2 text-sm font-normal text-gray-500">a year · cancel anytime</span>
+                </div>
+              </div>
+            </Link>
             {products.map((p) => (
               <Link key={p.id} href={`/products/${p.slug}`} className="border rounded-2xl overflow-hidden hover:shadow-lg transition-shadow block">
                 <div className="relative">
@@ -122,3 +140,4 @@ export default function ProductsPage() {
     </div>
   );
 }
+
