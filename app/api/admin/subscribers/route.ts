@@ -81,3 +81,46 @@ export async function DELETE(req: NextRequest) {
   await prisma.subscriber.delete({ where: { id } });
   return NextResponse.json({ ok: true });
 }
+
+export async function PATCH(req: NextRequest) {
+  const session = await getAdminSession();
+  if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const { id, email } = await req.json();
+  if (!id || typeof email !== "string") {
+    return NextResponse.json({ error: "Subscriber ID and new email are required." }, { status: 400 });
+  }
+  const nextEmail = email.trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nextEmail)) {
+    return NextResponse.json({ error: "That doesn't look like a valid email address." }, { status: 400 });
+  }
+
+  // In-place correction only. The same Subscriber row keeps its id and
+  // subscribedAt, so this never counts as a new subscriber anywhere: no
+  // re-signup, no welcome email, no new-subscriber counting.
+  // basePrisma (not the workspace-scoped client) so the edit works from the
+  // all-workspaces view too; the row's own workspaceId bounds the duplicate
+  // check below.
+  const existing = await basePrisma.subscriber.findUnique({ where: { id } });
+  if (!existing) return NextResponse.json({ error: "Subscriber not found." }, { status: 404 });
+  if (existing.email === nextEmail) {
+    return NextResponse.json({ ok: true, email: nextEmail, unchanged: true });
+  }
+
+  const clash = await basePrisma.subscriber.findFirst({
+    where: { workspaceId: existing.workspaceId, email: nextEmail },
+    select: { id: true },
+  });
+  if (clash) {
+    return NextResponse.json(
+      { error: "That email is already subscribed in this workspace." },
+      { status: 409 }
+    );
+  }
+
+  const updated = await basePrisma.subscriber.update({
+    where: { id },
+    data: { email: nextEmail },
+  });
+  return NextResponse.json({ ok: true, email: updated.email });
+}
