@@ -1,11 +1,11 @@
 "use client";
-import { workspaceFetch } from "@/lib/workspace-client";
+import { workspaceFetch, workspacePath } from "@/lib/workspace-client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Link from "@/components/workspace/WorkspaceLink";
 import Logo from "@/components/Logo";
-import DealsOto from "@/components/DealsOto";
 import SponsorsMarquee from "@/components/SponsorsMarquee";
 import OriginalArticles from "@/components/OriginalArticles";
 import ProductsSection, { type ShopProduct } from "@/components/ProductsSection";
@@ -14,7 +14,8 @@ import PhoneIssuePreview from "@/components/PhoneIssuePreview";
 import SiteHeader from "@/components/SiteHeader";
 
 function CityLandingPage() {
-  const { workspace } = useWorkspace();
+  const { workspace, prefix } = useWorkspace();
+  const router = useRouter();
   // Key branding off the slug (human-chosen, e.g. "effingham"), falling back
   // to the id. New workspaces get generated cuid ids, so id alone misses.
   const brand = workspace.slug || workspace.id;
@@ -80,6 +81,10 @@ function CityLandingPage() {
         // break the signup itself.
         const fbq = (window as unknown as { fbq?: (...args: unknown[]) => void }).fbq;
         if (typeof fbq === "function") fbq("track", "Lead");
+        // Take them to the welcome page for the onboarding survey. The
+        // survey lives there instead of inside the hero card, so it has
+        // room and never stretches the hero photo.
+        router.push(workspacePath(`/welcome?email=${encodeURIComponent(email)}`, prefix));
       } else {
         setStatus("error");
         setMessage(data.error || "Something went wrong. Please try again.");
@@ -137,7 +142,11 @@ function CityLandingPage() {
                         <p className="text-sm text-gray-500">{message}</p>
                       </div>
                     </div>
-                    <DealsOto area={workspace.area} email={subscribedEmail} src="thankyou" />
+                    <p className="text-center text-sm mt-4">
+                      <Link href={`/welcome?email=${encodeURIComponent(subscribedEmail)}`} className="text-green-700 font-semibold underline underline-offset-2 hover:text-green-800">
+                        Tell us about yourself, 4 quick questions
+                      </Link>
+                    </p>
                   </>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-3 w-full">
@@ -433,11 +442,11 @@ function CityLandingPage() {
                   <p className="font-bold text-green-800 mb-1">You&apos;re subscribed!</p>
                   <p className="text-sm text-green-600">{message}</p>
                 </div>
-                <div className="flex justify-center text-left mt-2">
-                  <div className="w-full max-w-md">
-                    <DealsOto area={workspace.area} email={subscribedEmail} src="thankyou" />
-                  </div>
-                </div>
+                <p className="text-center text-sm mt-4">
+                  <Link href={`/welcome?email=${encodeURIComponent(subscribedEmail)}`} className="text-green-700 font-semibold underline underline-offset-2 hover:text-green-800">
+                    Tell us about yourself, 4 quick questions
+                  </Link>
+                </p>
               </>
             ) : (
               <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3 max-w-md mx-auto">

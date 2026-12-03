@@ -1,11 +1,11 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { workspaceFetch } from "@/lib/workspace-client";
+import { useRouter } from "next/navigation";
+import { workspaceFetch, workspacePath } from "@/lib/workspace-client";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Link from "@/components/workspace/WorkspaceLink";
 import SiteHeader from "@/components/SiteHeader";
-import DealsOto from "@/components/DealsOto";
 import SponsorsMarquee from "@/components/SponsorsMarquee";
 
 // Dedicated landing page for paid ad traffic. Single purpose: email signup.
@@ -35,7 +35,8 @@ function getJoinVariant(): string {
 }
 
 function JoinForm({ compact = false }: { compact?: boolean }) {
-  const { workspace } = useWorkspace();
+  const { workspace, prefix } = useWorkspace();
+  const router = useRouter();
   const [email, setEmail] = useState("");
   const [subscribedEmail, setSubscribedEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "success" | "error">("idle");
@@ -72,6 +73,10 @@ function JoinForm({ compact = false }: { compact?: boolean }) {
         // Guarded so a blocked pixel can never break the signup itself.
         const fbq = (window as unknown as { fbq?: (...args: unknown[]) => void }).fbq;
         if (typeof fbq === "function") fbq("track", "Lead");
+        // Take them to the welcome page for the onboarding survey. The
+        // survey lives there instead of inside the hero, so it has room
+        // and never stretches the signup card.
+        router.push(workspacePath(`/welcome?email=${encodeURIComponent(email)}`, prefix));
       } else {
         setStatus("error");
         setMessage(data.error || "Something went wrong. Please try again.");
@@ -96,7 +101,11 @@ function JoinForm({ compact = false }: { compact?: boolean }) {
             <p className="text-sm text-gray-500">{message}</p>
           </div>
         </div>
-        <DealsOto area={workspace.area} email={subscribedEmail} src="join" />
+        <p className="text-center text-sm mt-4">
+          <Link href={`/welcome?email=${encodeURIComponent(subscribedEmail)}`} className="text-green-700 font-semibold underline underline-offset-2 hover:text-green-800">
+            Tell us about yourself, 4 quick questions
+          </Link>
+        </p>
       </div>
     );
   }
