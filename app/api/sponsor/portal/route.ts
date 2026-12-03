@@ -19,6 +19,18 @@ export async function GET(req: NextRequest) {
 
   if (!profile) return NextResponse.json({ error: "Invalid or expired link." }, { status: 404 });
 
+  // Portal visit tracking (2026-12-03): stamp the visit so the admin
+  // dashboard can show how many sponsors actually use their portal.
+  // A stamp failure must never break the portal load.
+  try {
+    await prisma.sponsorProfile.update({
+      where: { id: profile.id },
+      data: { lastPortalVisitAt: new Date() },
+    });
+  } catch {
+    // ignore: visit tracking is best-effort
+  }
+
   // Clicks attributed to this sponsor's business name
   const clicks = await prisma.linkClick.findMany({
     where: {
@@ -226,3 +238,4 @@ export async function PATCH(req: NextRequest) {
   const updated = await prisma.sponsorProfile.update({ where: { id: profile.id }, data });
   return NextResponse.json({ profile: updated });
 }
+

@@ -274,6 +274,9 @@ model SponsorProfile {
   description   String?
   category      String?
   magicToken    String               @unique @default(cuid())
+  // Last portal visit, stamped on every portal load (2026-12-03): drives
+  // the portal-usage card on the admin dashboard. Null = never opened it.
+  lastPortalVisitAt DateTime?
   active        Boolean              @default(true)
   nurtureOptOut Boolean              @default(false)
   notes         String?
@@ -1418,3 +1421,4 @@ model MiniPurchase {
   @@index([workspaceId, email])
   @@index([workspaceId, miniId])
 }
+

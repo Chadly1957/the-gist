@@ -12,8 +12,14 @@ async function getDashboardStats() {
     const thirtyDaysOut = new Date();
     thirtyDaysOut.setDate(thirtyDaysOut.getDate() + 30);
     const thirtyDaysOutStr = thirtyDaysOut.toISOString().split("T")[0];
+    // Portal usage windows (2026-12-03): lastPortalVisitAt is stamped on
+    // every portal load, so these count sponsors who actually opened it.
+    const sevenDaysAgo = new Date();
+    sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+    const thirtyDaysAgo = new Date();
+    thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
-    const [subscribers, sources, articles, lastSend, sponsorProfiles, activeSpotlights, pendingBookings, upcomingBookings] = await Promise.all([
+    const [subscribers, sources, articles, lastSend, sponsorProfiles, activeSpotlights, pendingBookings, upcomingBookings, portalActive7, portalActive30, portalNever] = await Promise.all([
       prisma.subscriber.count({ where: { active: true } }),
       prisma.source.count({ where: { active: true } }),
       prisma.article.count(),
@@ -22,10 +28,13 @@ async function getDashboardStats() {
       prisma.spotlightListing.count({ where: { status: "approved" } }),
       prisma.adBooking.count({ where: { status: "pending" } }),
       prisma.adBooking.count({ where: { status: "approved", date: { gte: today, lte: thirtyDaysOutStr } } }),
+      prisma.sponsorProfile.count({ where: { lastPortalVisitAt: { gte: sevenDaysAgo } } }),
+      prisma.sponsorProfile.count({ where: { lastPortalVisitAt: { gte: thirtyDaysAgo } } }),
+      prisma.sponsorProfile.count({ where: { lastPortalVisitAt: null } }),
     ]);
-    return { subscribers, sources, articles, lastSend, sponsorProfiles, activeSpotlights, pendingBookings, upcomingBookings };
+    return { subscribers, sources, articles, lastSend, sponsorProfiles, activeSpotlights, pendingBookings, upcomingBookings, portalActive7, portalActive30, portalNever };
   } catch {
-    return { subscribers: 0, sources: 0, articles: 0, lastSend: null, sponsorProfiles: 0, activeSpotlights: 0, pendingBookings: 0, upcomingBookings: 0 };
+    return { subscribers: 0, sources: 0, articles: 0, lastSend: null, sponsorProfiles: 0, activeSpotlights: 0, pendingBookings: 0, upcomingBookings: 0, portalActive7: 0, portalActive30: 0, portalNever: 0 };
   }
 }
 
@@ -221,6 +230,26 @@ export default async function AdminDashboard() {
         </div>
       </div>
 
+      {/* Portal usage — stamped on every portal load (2026-12-03) */}
+      <div className="bg-white rounded-xl border border-gray-200 p-4 mt-4">
+        <p className="text-xs font-semibold text-gray-400 uppercase tracking-wide mb-3">Portal usage</p>
+        <div className="flex flex-wrap gap-x-8 gap-y-3">
+          <div>
+            <p className="text-2xl font-bold text-green-600">{stats.portalActive7.toLocaleString()}</p>
+            <p className="text-xs text-gray-400 mt-0.5">opened their portal in the last 7 days</p>
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-green-600">{stats.portalActive30.toLocaleString()}</p>
+            <p className="text-xs text-gray-400 mt-0.5">in the last 30 days</p>
+          </div>
+          <div>
+            <p className="text-2xl font-bold text-gray-500">{stats.portalNever.toLocaleString()}</p>
+            <p className="text-xs text-gray-400 mt-0.5">never opened it</p>
+          </div>
+        </div>
+        <p className="text-xs text-gray-400 mt-3">Counts start Dec 3, 2026, when portal visit tracking went live.</p>
+      </div>
+
       {/* Recent sends */}
       <RecentSends />
     </div>
@@ -341,3 +370,4 @@ async function RecentSends() {
     </div>
   );
 }
+

@@ -747,6 +747,22 @@ function PortalContent() {
     } catch (_e) { setCError("Connection error."); }
   }
 
+  // Open the listing editor straight into the sponsor's own listing when
+  // they have one (2026-12-03): the quick-action button used to open the
+  // blank submit form, and sponsors had to find the "Edit my existing
+  // listing" link. No listing yet: the blank form, unchanged.
+  function openListingEditor() {
+    if (!profile) return;
+    const existing = profile.spotlights.find((s) => ["pending", "approved", "active"].includes(s.status));
+    if (existing) {
+      setEditingSpotlight(existing);
+      setSForm({ businessName: profile.businessName, logoUrl: profile.logoUrl || existing.logoUrl || "", description: profile.description || existing.description, ctaLabel: existing.ctaLabel, ctaUrl: profile.website || existing.ctaUrl, category: profile.category || existing.category || "" });
+    }
+    setSError("");
+    setSSuccess(false);
+    setView("spotlight");
+  }
+
   function openCoupons() {
     setCSuccess(false); setCError("");
     loadCoupons();
@@ -893,7 +909,7 @@ function PortalContent() {
             {/* Quick actions */}
             <div className="grid grid-cols-2 gap-3">
               <button
-                onClick={() => { setView("spotlight"); setSSuccess(false); }}
+                onClick={openListingEditor}
                 className="flex items-center gap-3 p-4 bg-white rounded-xl border border-gray-200 hover:border-green-400 hover:shadow-sm transition-all text-left"
               >
                 <div className="w-9 h-9 rounded-lg bg-green-100 flex items-center justify-center shrink-0">
@@ -903,7 +919,7 @@ function PortalContent() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-gray-800">Community Partner Listing</p>
-                  <p className="text-xs text-gray-400">Submit or view your free listing</p>
+                  <p className="text-xs text-gray-400">{profile.spotlights.some((s) => ["pending", "approved", "active"].includes(s.status)) ? "Edit your free listing" : "Submit your free listing"}</p>
                 </div>
               </button>
               <button
@@ -945,7 +961,7 @@ function PortalContent() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-gray-800">Post on the Board</p>
-                  <p className="text-xs text-gray-400">Your business details are already filled in</p>
+                  <p className="text-xs text-gray-400">Promote an event, a job opening, a deal, and more for $5/week</p>
                 </div>
               </WorkspaceAnchor>
               <button
@@ -1801,3 +1817,4 @@ export default function SponsorPortalPage() {
     </Suspense>
   );
 }
+
