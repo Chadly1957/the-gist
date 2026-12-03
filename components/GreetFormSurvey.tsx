@@ -11,11 +11,11 @@ const GREETFORM_SCRIPT_SRC = "https://app.greetform.com/embed/greetform.js";
 //
 // Only the Decatur workspace has a GreetForm publication (the free plan
 // covers one publication), so other cities render nothing. The reader's
-// email is passed through as data-greetform-email, which the embed script
-// forwards to the survey so GreetForm identifies the subscriber and the
-// lead cards can use that email instead of asking for it again. The height
-// is pinned at 600px and the form scrolls inside it, so the survey never
-// stretches the page section it sits in.
+// email is passed through as data-greetform-email when known, which the
+// embed script forwards to the survey so GreetForm identifies the
+// subscriber and the lead cards can use that email instead of asking for
+// it again. The form grows naturally: it lives on its own /welcome page,
+// not inside a hero card, so there is nothing for it to stretch.
 export default function GreetFormSurvey({ email, workspaceSlug }: { email: string; workspaceSlug: string }) {
   useEffect(() => {
     if (workspaceSlug !== "decatur") return;
@@ -27,7 +27,7 @@ export default function GreetFormSurvey({ email, workspaceSlug }: { email: strin
     }
   }, [workspaceSlug]);
 
-  if (workspaceSlug !== "decatur" || !email) return null;
+  if (workspaceSlug !== "decatur") return null;
 
   return (
     <div
@@ -35,8 +35,7 @@ export default function GreetFormSurvey({ email, workspaceSlug }: { email: strin
       data-greetform-inline
       data-greetform-brand="the-gist-decatur"
       data-greetform-form="the-gist-decatur"
-      data-greetform-email={email}
-      data-greetform-height="600"
+      data-greetform-email={email || undefined}
     />
   );
 }
