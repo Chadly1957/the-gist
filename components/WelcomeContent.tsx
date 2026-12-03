@@ -23,7 +23,7 @@ export default function WelcomeContent() {
       <SiteHeader />
 
       <main className="flex-1">
-        <section className="max-w-3xl mx-auto px-6 py-10 sm:py-14">
+        <section className="max-w-4xl mx-auto px-6 py-10 sm:py-14">
           <div className="rounded-3xl bg-white p-6 sm:p-10 shadow-xl shadow-gray-900/10">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight mb-2">
               You&apos;re subscribed!
