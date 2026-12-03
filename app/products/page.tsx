@@ -76,10 +76,7 @@ export default function ProductsPage() {
                 is the only purchase path. It is always for sale, so the
                 shop is never empty. */}
             <Link href="/deals" className="border rounded-2xl overflow-hidden hover:shadow-lg transition-shadow block">
-              <div className="w-full h-48 bg-green-800 flex flex-col items-center justify-center px-6 text-center">
-                <div className="text-[11px] font-bold tracking-[0.2em] uppercase text-green-200">Save at places you already shop</div>
-                <div className="mt-2 text-2xl font-bold text-white" style={{ fontFamily: "Georgia, serif" }}>The Gist Deals</div>
-              </div>
+              <img src="/gist-deals-logo.jpg" alt="The Gist Deals" className="w-full h-48 object-contain bg-white p-4" />
               <div className="p-4">
                 <div className="font-bold text-lg text-gray-900">The Gist Deals</div>
                 <div className="text-sm text-gray-500 mt-1">Every deal worth knowing about, in one little book on your phone.</div>
