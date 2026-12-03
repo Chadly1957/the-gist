@@ -5,7 +5,6 @@ import { workspaceFetch } from "@/lib/workspace-client";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Link from "@/components/workspace/WorkspaceLink";
 import SiteHeader from "@/components/SiteHeader";
-import DealsOto from "@/components/DealsOto";
 import GreetFormSurvey from "@/components/GreetFormSurvey";
 import SponsorsMarquee from "@/components/SponsorsMarquee";
 
@@ -98,7 +97,6 @@ function JoinForm({ compact = false }: { compact?: boolean }) {
           </div>
         </div>
         <GreetFormSurvey email={subscribedEmail} workspaceSlug={workspace.slug} />
-        <DealsOto area={workspace.area} email={subscribedEmail} src="join" />
       </div>
     );
   }

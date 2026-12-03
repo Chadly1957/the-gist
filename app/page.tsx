@@ -5,7 +5,6 @@ import { useState, useEffect } from "react";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Link from "@/components/workspace/WorkspaceLink";
 import Logo from "@/components/Logo";
-import DealsOto from "@/components/DealsOto";
 import GreetFormSurvey from "@/components/GreetFormSurvey";
 import SponsorsMarquee from "@/components/SponsorsMarquee";
 import OriginalArticles from "@/components/OriginalArticles";
@@ -139,7 +138,6 @@ function CityLandingPage() {
                       </div>
                     </div>
                     <GreetFormSurvey email={subscribedEmail} workspaceSlug={workspace.slug} />
-                    <DealsOto area={workspace.area} email={subscribedEmail} src="thankyou" />
                   </>
                 ) : (
                   <form onSubmit={handleSubmit} className="space-y-3 w-full">
@@ -438,7 +436,6 @@ function CityLandingPage() {
                 <div className="flex justify-center text-left mt-2">
                   <div className="w-full max-w-md">
                     <GreetFormSurvey email={subscribedEmail} workspaceSlug={workspace.slug} />
-                    <DealsOto area={workspace.area} email={subscribedEmail} src="thankyou" />
                   </div>
                 </div>
               </>
