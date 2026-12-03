@@ -6,6 +6,7 @@ import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import Link from "@/components/workspace/WorkspaceLink";
 import Logo from "@/components/Logo";
 import DealsOto from "@/components/DealsOto";
+import GreetFormSurvey from "@/components/GreetFormSurvey";
 import SponsorsMarquee from "@/components/SponsorsMarquee";
 import OriginalArticles from "@/components/OriginalArticles";
 import ProductsSection, { type ShopProduct } from "@/components/ProductsSection";
@@ -137,6 +138,7 @@ function CityLandingPage() {
                         <p className="text-sm text-gray-500">{message}</p>
                       </div>
                     </div>
+                    <GreetFormSurvey email={subscribedEmail} workspaceSlug={workspace.slug} />
                     <DealsOto area={workspace.area} email={subscribedEmail} src="thankyou" />
                   </>
                 ) : (
@@ -435,6 +437,7 @@ function CityLandingPage() {
                 </div>
                 <div className="flex justify-center text-left mt-2">
                   <div className="w-full max-w-md">
+                    <GreetFormSurvey email={subscribedEmail} workspaceSlug={workspace.slug} />
                     <DealsOto area={workspace.area} email={subscribedEmail} src="thankyou" />
                   </div>
                 </div>
