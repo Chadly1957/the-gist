@@ -194,6 +194,7 @@ model NewsletterSend {
   subject                String
   htmlBody               String
   htmlSnapshot           String?
+  dealsCopy              Json?
   sentAt                 DateTime                  @default(now())
   recipientCount         Int                       @default(0)
   status                 String                    @default("sent")
