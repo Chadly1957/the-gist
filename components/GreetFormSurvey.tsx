@@ -30,8 +30,14 @@ export default function GreetFormSurvey({ email, workspaceSlug }: { email: strin
   if (workspaceSlug !== "decatur") return null;
 
   return (
+    // GreetForm's embed script injects its own stylesheet that draws a
+    // 1px #d8d3c4 border around the [data-greetform-inline] container,
+    // which shows as a faint outline inside our white card. The inline
+    // style below overrides it (inline styles beat stylesheet rules),
+    // so the embed blends into the card. The iframe itself has no border.
     <div
       className="mt-4"
+      style={{ border: "none" }}
       data-greetform-inline
       data-greetform-brand="the-gist-decatur"
       data-greetform-form="the-gist-decatur"
