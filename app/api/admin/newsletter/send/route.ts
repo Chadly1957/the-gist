@@ -4,21 +4,22 @@ import { workspaceUnique } from "@/lib/workspace";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
-import { renderTemplate, Block, SpotlightItem, PresentingSponsorItem, PresentingPartnerItem, InArticleAdItem, EventItem, PollData, WordyData, getDealsBlockCopy, DEALS_BUYER_COPY, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { renderTemplate, Block, SpotlightItem, PresentingSponsorItem, PresentingPartnerItem, InArticleAdItem, EventItem, PollData, WordyData, getDealsBlockCopy, resolveDealsPlaceholders } from "@/lib/template-renderer";
 import { resolveProductSpotlightItems } from "@/lib/products";
 import { resolveGuideSpotlightItems } from "@/lib/minis";
 import { getActiveBoardPosts } from "@/lib/board";
 import { STARRED_MAX_SPOTS, STARRED_SHOWING_STATUSES } from "@/lib/starred-board";
 import { fetchWeatherSnapshot, WeatherSnapshot } from "@/lib/weather";
-import { getEmailClient, htmlToText } from "@/lib/email";
+import { getEmailClient } from "@/lib/email";
 import { signTrackingUrl } from "@/lib/tracking";
 import { blurbToHtml } from "@/lib/url";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = prisma as any;
 
-// Allow up to 5 minutes — sending to large lists via SMTP takes longer than
-// Vercel's default serverless function timeout (10-30s depending on plan).
+// Allow up to 5 minutes — rendering and queueing a large list still takes
+// a while, even though the SES send itself now runs in the background
+// (see /api/cron/newsletter-queue).
 export const maxDuration = 300;
 
 function generateRefCode(): string {
@@ -67,14 +68,6 @@ export async function POST(req: NextRequest) {
   // Dual-purpose Deals block: buyers see an "Open Your Deals Book" portal
   // button, everyone else sees the buy-now pitch. Resolved per recipient below.
   const dealsCopy = getDealsBlockCopy(blocks);
-  const buyerTokens = new Map<string, string>();
-  if (blocks.some((b) => b.type === "deals_signup")) {
-    const purchases = await prisma.couponBookPurchase.findMany({
-      where: { active: true },
-      select: { email: true, magicToken: true },
-    });
-    for (const p of purchases) buyerTokens.set(p.email.toLowerCase(), p.magicToken);
-  }
 
   // Load settings first so we can use configured limits
   const allSettings = Object.fromEntries(
@@ -335,24 +328,21 @@ export async function POST(req: NextRequest) {
     .replace(/\{\{PROFILE_URL\}\}/g, willSend ? `${appUrl}/profile?r=RIDPLACEHOLDER` : `${appUrl}/profile`)
     .replace(/\{\{APP_URL\}\}/g, appUrl);
 
-  // Build per-subscriber referral code map if the template has a referral block
+  // Create referral codes now so the queue processor can read them per
+  // recipient; the codes themselves are created once, here.
   const hasReferral = htmlBody.includes("REFCODEPLACEHOLDER");
-  const refCodeMap = new Map<string, string>(); // subscriberId -> code
   if (hasReferral && activeSubscribers.length > 0) {
     const subscriberIds = activeSubscribers.map((s) => s.id);
     const existingCodes = await db.referralCode.findMany({
       where: { subscriberId: { in: subscriberIds } },
     });
-    for (const rc of existingCodes) {
-      refCodeMap.set(rc.subscriberId, rc.code);
-    }
-    const missingSubscribers = activeSubscribers.filter((s) => !refCodeMap.has(s.id));
+    const hasCode = new Set(existingCodes.map((rc: { subscriberId: string }) => rc.subscriberId));
+    const missingSubscribers = activeSubscribers.filter((s) => !hasCode.has(s.id));
     for (const sub of missingSubscribers) {
       for (let attempt = 0; attempt < 5; attempt++) {
         try {
           const code = generateRefCode();
           await db.referralCode.create({ data: { subscriberId: sub.id, code } });
-          refCodeMap.set(sub.id, code);
           break;
         } catch {
           // unique constraint violation — retry with new code
@@ -384,11 +374,24 @@ export async function POST(req: NextRequest) {
     `${appUrl}/deals?source=newsletter`
   );
 
-  let recipientCount = 0;
-  const status = emailClient ? "sent" : "draft";
+  // The send itself runs in the background (see /api/cron/newsletter-queue):
+  // this request only validates, renders, and queues the send, then returns
+  // immediately. That keeps the browser under Cloudflare's 100s proxy
+  // timeout (a full send takes minutes) and lets Decatur and Effingham
+  // sends be queued at the same time from two tabs — each workspace's send
+  // is its own queue row, and the processor works through them one at a
+  // time so the two never fight over the SES rate limit.
+  const status = emailClient ? "sending" : "draft";
 
   const newsletterSend = await prisma.newsletterSend.create({
-    data: { subject, htmlBody, htmlSnapshot, recipientCount: 0, status },
+    data: {
+      subject,
+      htmlBody,
+      htmlSnapshot,
+      recipientCount: willSend ? activeSubscribers.length : 0,
+      status,
+      dealsCopy,
+    },
   });
 
   // Link polls to this send
@@ -402,7 +405,9 @@ export async function POST(req: NextRequest) {
   }
 
   if (willSend) {
-    // Single bulk INSERT instead of one round-trip per subscriber
+    // Single bulk INSERT instead of one round-trip per subscriber. The
+    // queue processor picks these rows up and sends them; recipients with
+    // a resendEmailId are already sent and never re-sent.
     await prisma.newsletterRecipient.createMany({
       data: activeSubscribers.map((s) => ({
         newsletterSendId: newsletterSend.id,
@@ -410,59 +415,12 @@ export async function POST(req: NextRequest) {
         email: s.email,
       })),
     });
-    const recipients = await prisma.newsletterRecipient.findMany({
-      where: { newsletterSendId: newsletterSend.id },
-      select: { id: true, email: true },
-    });
-
-    const personalized = recipients.map((r) => {
-      const sub = activeSubscribers.find((s) => s.email === r.email);
-      const refCode = (sub && refCodeMap.get(sub.id)) || "nocode";
-      const buyerToken = buyerTokens.get(r.email.toLowerCase());
-      const personalizedHtml = resolveDealsPlaceholders(
-        htmlBody
-          .replaceAll("RIDPLACEHOLDER", r.id)
-          .replaceAll("EMAILPLACEHOLDER", encodeURIComponent(r.email))
-          .replaceAll("REFCODEPLACEHOLDER", refCode),
-        buyerToken ? DEALS_BUYER_COPY : dealsCopy,
-        buyerToken ? `${appUrl}/deals?token=${buyerToken}` : `${appUrl}/deals?source=newsletter`
-      );
-      const unsubUrl = `${appUrl}/api/unsubscribe?r=${r.id}&email=${encodeURIComponent(r.email)}`;
-      return {
-        to: r.email,
-        subject,
-        htmlBody: personalizedHtml,
-        textBody: htmlToText(personalizedHtml),
-        headers: {
-          "List-Unsubscribe": `<${unsubUrl}>`,
-          "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
-        },
-      };
-    });
-
-    const result = await emailClient!.sendBatch(personalized);
-    if (!result.success) {
-      await prisma.newsletterSend.update({ where: { id: newsletterSend.id }, data: { status: "failed" } });
-      return NextResponse.json(
-        { error: `Send failed: ${result.error}` },
-        { status: 502 }
-      );
-    }
-
-    recipientCount = recipients.length;
-    await Promise.all([
-      prisma.newsletterSend.update({ where: { id: newsletterSend.id }, data: { recipientCount } }),
-      ...(result.data ?? []).map((d, i) =>
-        d?.id
-          ? prisma.newsletterRecipient.update({ where: { id: recipients[i].id }, data: { resendEmailId: d.id } })
-          : Promise.resolve()
-      ),
-    ]);
   }
 
-  // Record spotlight appearances and update rotation counters.
-  // Starred shows are recorded exactly like rotating shows so the
-  // portal's impression counts stay honest.
+  // Record spotlight appearances and update rotation counters now, at queue
+  // time, so the rotation advances even though the SES send happens in the
+  // background. (Previously this ran after a successful synchronous send; a
+  // queued send completes within minutes in the normal case.)
   await Promise.all([
     ...rawSpotlights.map((s) =>
       prisma.spotlightListing.update({
@@ -496,6 +454,7 @@ export async function POST(req: NextRequest) {
   }
 
   return NextResponse.json({
-    message: `Newsletter sent to ${recipientCount.toLocaleString()} subscribers!`,
+    message: `Sending in the background to ${activeSubscribers.length.toLocaleString()} subscribers. You can close this tab; check Recent Sends for the result.`,
+    sendId: newsletterSend.id,
   });
 }

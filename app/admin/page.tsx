@@ -342,9 +342,35 @@ async function RecentSends() {
                   {send.recipientCount.toLocaleString()}
                 </td>
                 <td className="px-5 py-3">
-                  <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full bg-green-50 text-green-700">
-                    <span className="w-1.5 h-1.5 rounded-full bg-green-500" />
-                    {send.status}
+                  <span
+                    className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${
+                      send.status === "sending"
+                        ? "bg-amber-50 text-amber-700"
+                        : send.status === "failed"
+                          ? "bg-red-50 text-red-700"
+                          : send.status === "draft"
+                            ? "bg-gray-100 text-gray-600"
+                            : "bg-green-50 text-green-700"
+                    }`}
+                  >
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full ${
+                        send.status === "sending"
+                          ? "bg-amber-500 animate-pulse"
+                          : send.status === "failed"
+                            ? "bg-red-500"
+                            : send.status === "draft"
+                              ? "bg-gray-400"
+                              : "bg-green-500"
+                      }`}
+                    />
+                    {send.status === "sending"
+                      ? "Sending…"
+                      : send.status === "failed"
+                        ? "Failed"
+                        : send.status === "draft"
+                          ? "Draft"
+                          : "Sent"}
                   </span>
                 </td>
                 <td className="px-5 py-3">
