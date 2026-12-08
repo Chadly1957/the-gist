@@ -209,9 +209,18 @@ export async function POST(req: NextRequest) {
   }
 
   const emailClient = await getEmailClient(allSettings);
-  const activeSubscribers = emailClient
+  const activeSubscriberRows = emailClient
     ? await prisma.subscriber.findMany({ where: { active: true }, select: { id: true, email: true } })
     : [];
+  // A person can have duplicate Subscriber rows in a workspace. Queue each
+  // email address once so duplicate rows never become duplicate emails.
+  const seenSubscriberEmails = new Set<string>();
+  const activeSubscribers = activeSubscriberRows.filter((subscriber) => {
+    const email = subscriber.email.trim().toLowerCase();
+    if (seenSubscriberEmails.has(email)) return false;
+    seenSubscriberEmails.add(email);
+    return true;
+  });
   const willSend = !!emailClient && activeSubscribers.length > 0;
 
   // Create Poll + PollOption DB records for any poll blocks.
