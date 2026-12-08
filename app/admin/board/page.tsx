@@ -40,11 +40,13 @@ export default function BoardAdminPage() {
   const [posts, setPosts] = useState<BoardPostRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
+  const [adminEmail, setAdminEmail] = useState<string | null>(null);
 
   async function load() {
     const res = await workspaceFetch("/api/admin/board");
     const data = await res.json().catch(() => ({}));
     setPosts(Array.isArray(data.posts) ? data.posts : []);
+    setAdminEmail(typeof data.adminEmail === "string" ? data.adminEmail : null);
     setLoading(false);
   }
 
@@ -52,10 +54,11 @@ export default function BoardAdminPage() {
     load();
   }, []);
 
-  async function act(id: string, action: "approve" | "reject" | "reup") {
+  async function act(id: string, action: "approve" | "reject" | "reup" | "expire") {
     setNotice("");
     const target = posts.find((p) => p.id === id);
     if (action === "reup" && target && !confirm(`Re-up "${target.title}" for another 7 days, free?`)) return;
+    if (action === "expire" && target && !confirm(`Expire "${target.title}" now? It stops showing in the newsletter and on the Board page. No refund goes out.`)) return;
     const paidLabel = target ? `$${(target.amountCents / 100).toFixed(0)}` : "the payment";
     const res = await workspaceFetch("/api/admin/board", {
       method: "PATCH",
@@ -77,6 +80,8 @@ export default function BoardAdminPage() {
       setNotice(`Post rejected and ${paidLabel} was refunded.`);
     } else if (action === "reup") {
       setNotice("Post re-upped: it runs for another 7 days in the newsletter and on the Board page.");
+    } else if (action === "expire") {
+      setNotice("Post expired: it no longer shows in the newsletter or on the Board page. No refund was sent.");
     } else {
       setNotice(
         `Post approved: it runs for ${target ? boardRunWeeksLabel(target.runWeeks || 1) : "1 week"} in the newsletter and on the Board page.`
@@ -100,7 +105,8 @@ export default function BoardAdminPage() {
       <p className="text-sm text-gray-500 mb-6">
         Community classifieds: $5 per week, for 1 to 4 weeks. Posts go live automatically as
         soon as payment clears, and appear in every issue until they expire, plus the public
-        Board page. Rejecting a post removes it and refunds what the buyer paid.
+        Board page. Rejecting a post removes it and refunds what the buyer paid. Expiring one
+        of your own posts ends its run early with no refund.
       </p>
 
       {notice && (
@@ -155,6 +161,14 @@ export default function BoardAdminPage() {
                       className="bg-green-700 hover:bg-green-800 text-white text-sm font-semibold px-4 py-2 rounded-lg"
                     >
                       Re-up (run again · 7 days)
+                    </button>
+                  )}
+                  {p.status === "active" && !isExpired && adminEmail && p.email.toLowerCase() === adminEmail.toLowerCase() && (
+                    <button
+                      onClick={() => act(p.id, "expire")}
+                      className="border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold px-4 py-2 rounded-lg"
+                    >
+                      Expire now
                     </button>
                   )}
                   <button
