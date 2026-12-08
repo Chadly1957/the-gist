@@ -139,7 +139,7 @@ export async function renderDigestHtml(
           : "";
 
       const topPickHtml = data.topPicks.length
-        ? `<h3 style="color: #111827; margin: 20px 0 8px; font-size: 16px;">⭐ This week's Top 10</h3>
+        ? `<h3 style="color: #111827; margin: 20px 0 8px; font-size: 16px;">⭐ This week's Top Picks</h3>
            <ol style="padding-left: 20px; margin: 0;">${data.topPicks.map(dealRow).join("")}</ol>`
         : "";
 
