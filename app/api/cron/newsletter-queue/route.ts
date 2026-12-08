@@ -16,6 +16,13 @@ export const maxDuration = 300;
 // as failed instead of retrying forever.
 const STUCK_AFTER_MS = 60 * 60 * 1000;
 
+// The cron fires every minute, but a full send takes longer than a minute.
+// Claim each send atomically before touching recipients so overlapping cron
+// invocations cannot all read the same resendEmailId=null rows and mail the
+// same people again. The lease is longer than maxDuration (300s), so a live
+// processor is never reclaimed; a dead one becomes retryable after 10m.
+const PROCESSING_LEASE_MS = 10 * 60 * 1000;
+
 // Fallback if a queued send predates the dealsCopy column (should not
 // happen for rows queued after this change; the column is set at queue
 // time). Mirrors DEALS_DEFAULT_COPY in lib/template-renderer.
@@ -32,6 +39,7 @@ type QueuedSend = {
   htmlBody: string;
   dealsCopy: unknown;
   sentAt: Date;
+  processingStartedAt: Date | null;
 };
 
 // Send the remaining recipients of one queued send. Recipients that already
@@ -49,7 +57,7 @@ async function processSend(send: QueuedSend) {
   if (remaining.length === 0) {
     await prisma.newsletterSend.update({
       where: { id: send.id },
-      data: { status: "sent", recipientCount: total },
+      data: { status: "sent", recipientCount: total, processingStartedAt: null },
     });
     return { status: 200, sent: total, remaining: 0 };
   }
@@ -61,7 +69,7 @@ async function processSend(send: QueuedSend) {
   if (!emailClient) {
     await prisma.newsletterSend.update({
       where: { id: send.id },
-      data: { status: "failed" },
+      data: { status: "failed", processingStartedAt: null },
     });
     return { status: 500, error: "no email client configured" };
   }
@@ -117,7 +125,7 @@ async function processSend(send: QueuedSend) {
   if (!result.success) {
     await prisma.newsletterSend.update({
       where: { id: send.id },
-      data: { status: "failed" },
+      data: { status: "failed", processingStartedAt: null },
     });
     return { status: 502, error: result.error };
   }
@@ -139,17 +147,21 @@ async function processSend(send: QueuedSend) {
   if (stillRemaining === 0) {
     await prisma.newsletterSend.update({
       where: { id: send.id },
-      data: { status: "sent", recipientCount: total },
+      data: { status: "sent", recipientCount: total, processingStartedAt: null },
     });
     return { status: 200, sent: total, remaining: 0 };
   }
   if (Date.now() - new Date(send.sentAt).getTime() > STUCK_AFTER_MS) {
     await prisma.newsletterSend.update({
       where: { id: send.id },
-      data: { status: "failed" },
+      data: { status: "failed", processingStartedAt: null },
     });
     return { status: 500, error: `${stillRemaining} recipients never accepted after 1 hour` };
   }
+  await prisma.newsletterSend.update({
+    where: { id: send.id },
+    data: { status: "sending", processingStartedAt: null },
+  });
   return { status: 200, sent: total - stillRemaining, remaining: stillRemaining };
 }
 
@@ -167,13 +179,36 @@ export async function GET(req: NextRequest) {
   if (!secret || provided !== secret)
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
+  const leaseCutoff = new Date(Date.now() - PROCESSING_LEASE_MS);
+  const claimable = {
+    OR: [
+      { status: "sending" },
+      {
+        status: "processing",
+        OR: [
+          { processingStartedAt: null },
+          { processingStartedAt: { lt: leaseCutoff } },
+        ],
+      },
+    ],
+  };
   const queued = await basePrisma.newsletterSend.findMany({
-    where: { status: "sending" },
+    where: claimable,
     orderBy: { sentAt: "asc" },
   });
 
   const results = [];
   for (const send of queued) {
+    // Atomic claim: exactly one overlapping cron invocation wins. Losers
+    // skip this send instead of mailing the same recipients again.
+    const claimed = await basePrisma.newsletterSend.updateMany({
+      where: { id: send.id, ...claimable },
+      data: { status: "processing", processingStartedAt: new Date() },
+    });
+    if (claimed.count === 0) {
+      results.push({ sendId: send.id, status: 200, skipped: "already processing" });
+      continue;
+    }
     try {
       const workspace = await basePrisma.workspace.findUnique({
         where: { id: send.workspaceId },
@@ -181,7 +216,7 @@ export async function GET(req: NextRequest) {
       if (!workspace) {
         await basePrisma.newsletterSend.update({
           where: { id: send.id },
-          data: { status: "failed" },
+          data: { status: "failed", processingStartedAt: null },
         });
         results.push({ sendId: send.id, status: 500, error: "workspace not found" });
         continue;

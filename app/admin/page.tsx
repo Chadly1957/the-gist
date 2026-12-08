@@ -344,7 +344,7 @@ async function RecentSends() {
                 <td className="px-5 py-3">
                   <span
                     className={`inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full ${
-                      send.status === "sending"
+                      (send.status === "sending" || send.status === "processing")
                         ? "bg-amber-50 text-amber-700"
                         : send.status === "failed"
                           ? "bg-red-50 text-red-700"
@@ -355,7 +355,7 @@ async function RecentSends() {
                   >
                     <span
                       className={`w-1.5 h-1.5 rounded-full ${
-                        send.status === "sending"
+                        (send.status === "sending" || send.status === "processing")
                           ? "bg-amber-500 animate-pulse"
                           : send.status === "failed"
                             ? "bg-red-500"
@@ -364,7 +364,7 @@ async function RecentSends() {
                               : "bg-green-500"
                       }`}
                     />
-                    {send.status === "sending"
+                    {(send.status === "sending" || send.status === "processing")
                       ? "Sending…"
                       : send.status === "failed"
                         ? "Failed"

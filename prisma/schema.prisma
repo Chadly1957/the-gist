@@ -198,6 +198,7 @@ model NewsletterSend {
   sentAt                 DateTime                  @default(now())
   recipientCount         Int                       @default(0)
   status                 String                    @default("sent")
+  processingStartedAt    DateTime?
   sponsorAnalyticsSentAt DateTime?
   recipients             NewsletterRecipient[]
   spotlightAppearances   NewsletterSendSpotlight[]
