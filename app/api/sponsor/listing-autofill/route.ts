@@ -29,6 +29,7 @@ export async function POST(req: NextRequest) {
   const body = await req.json().catch(() => ({}));
   const token = typeof body.token === "string" ? body.token : "";
   const website = typeof body.website === "string" ? body.website.trim() : "";
+  const facebookUrl = typeof body.facebookUrl === "string" ? body.facebookUrl.trim() : "";
   if (!website) {
     return NextResponse.json({ error: "Enter your website first." }, { status: 400 });
   }
@@ -59,8 +60,8 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const result = await extractListingFromWebsite(website);
-    const filled = Object.keys(result.fields);
+    const result = await extractListingFromWebsite(website, { facebookUrl });
+    const filled = Object.keys(result.fields).filter((k) => k !== "logoSource");
     if (!filled.length) {
       return NextResponse.json(
         { error: "We could not find listing details on that website." },

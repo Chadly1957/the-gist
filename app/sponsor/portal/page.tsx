@@ -602,7 +602,7 @@ function PortalContent() {
       const res = await workspaceFetch("/api/sponsor/listing-autofill", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ token, website }),
+        body: JSON.stringify({ token, website, facebookUrl: sForm.facebookUrl || "" }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || data.error) throw new Error(data.error || "Auto-fill could not read that website.");
@@ -626,6 +626,9 @@ function PortalContent() {
           : "Filled from your website. ") +
         (filledNow.length ? `Filled ${filledNow.join(", ")}. ` : "Nothing new to fill. ") +
         (kept.length ? `Kept your existing ${kept.join(", ")}. ` : "") +
+        (filledNow.indexOf("logo") >= 0 && data.fields && data.fields.logoSource
+          ? `Logo found from your ${data.fields.logoSource === "facebook" ? "Facebook profile picture" : "website"}. `
+          : "") +
         "Review everything below, adjust the copy, then save. Nothing is saved yet."
       );
     } catch (err) {

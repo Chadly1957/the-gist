@@ -31,6 +31,7 @@ export type ExtractedListing = {
   currentOffer?: string;
   coverUrl?: string;
   logoUrl?: string;
+  logoSource?: "website" | "facebook";
   ctaUrl?: string;
 };
 
@@ -229,17 +230,26 @@ async function assertPublicUrl(url: URL): Promise<void> {
   }
 }
 
-async function fetchPage(start: URL): Promise<{ url: URL; html: string }> {
+async function fetchPage(
+  start: URL,
+  opts?: { hostSuffix?: string; userAgent?: string; allowJson?: boolean }
+): Promise<{ url: URL; html: string }> {
   let url = start;
   for (let hop = 0; hop <= 3; hop++) {
     await assertPublicUrl(url);
+    if (opts && opts.hostSuffix) {
+      const h = url.hostname.toLowerCase();
+      if (h !== opts.hostSuffix && h.slice(-(opts.hostSuffix.length + 1)) !== "." + opts.hostSuffix) {
+        throw new Error("That link is not allowed.");
+      }
+    }
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
       const res = await fetch(url.toString(), {
         redirect: "manual",
         signal: controller.signal,
-        headers: { "user-agent": USER_AGENT, accept: "text/html,*/*" },
+        headers: { "user-agent": (opts && opts.userAgent) || USER_AGENT, accept: "text/html,*/*" },
       });
       if (res.status >= 300 && res.status < 400) {
         const loc = res.headers.get("location");
@@ -249,7 +259,7 @@ async function fetchPage(start: URL): Promise<{ url: URL; html: string }> {
       }
       if (!res.ok) throw new Error(`The website returned ${res.status}.`);
       const type = res.headers.get("content-type") || "";
-      if (type && type.indexOf("html") < 0 && type.indexOf("text") < 0) {
+      if (type && type.indexOf("html") < 0 && type.indexOf("text") < 0 && !(opts && opts.allowJson && type.indexOf("json") >= 0)) {
         throw new Error("That link is not a web page we can read.");
       }
       const reader = res.body ? res.body.getReader() : null;
@@ -467,8 +477,244 @@ function discoverSubpages(html: string, base: URL): URL[] {
   return found.slice(0, MAX_PAGES - 1).map((f) => f.url);
 }
 
+// --- Logo discovery -------------------------------------------------
+// Priority: JSON-LD Organization logo, header/nav logo image,
+// apple-touch-icon, web manifest icons, favicon. If the website
+// yields nothing (or only a tiny favicon), fall back to the public
+// Facebook page profile picture (og:image). No Facebook credentials
+// are used; a blocked fetch just means no logo candidate.
+
+type LogoCandidate = { url: string; tier: number; size: number };
+
+function tagAttr(tag: string, name: string): string {
+  const m = tag.match(new RegExp(name + "\\s*=\\s*[\"']([^\"']*)[\"']", "i"));
+  return m ? decodeEntities(m[1]).trim() : "";
+}
+
+function sizeHint(text: string): number {
+  let best = 0;
+  const re = /(\d{2,4})\s*x\s*(\d{2,4})/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(text))) {
+    best = Math.max(best, Number(m[1]), Number(m[2]));
+  }
+  return best;
+}
+
+function usableImageUrl(raw: string, base: URL): string {
+  if (!raw || /^data:/i.test(raw)) return "";
+  if (/pixel|spacer|tracking|1x1|blank\.|transparent\./i.test(raw)) return "";
+  try {
+    const u = new URL(raw, base);
+    if (u.protocol !== "http:" && u.protocol !== "https:") return "";
+    return u.toString();
+  } catch {
+    return "";
+  }
+}
+
+function candidateScore(c: LogoCandidate): number {
+  // Lower is better: tier first, then prefer known >=128px (or SVG,
+  // recorded as 512), then unknown size, then known small.
+  const sizeRank = c.size >= 128 ? 0 : c.size === 0 ? 1 : 2;
+  return c.tier * 10 + sizeRank - Math.min(c.size, 1024) / 100000;
+}
+
+function pickLogo(candidates: LogoCandidate[]): LogoCandidate | null {
+  const usable = candidates.filter((c) => c.url);
+  if (!usable.length) return null;
+  usable.sort((a, b) => candidateScore(a) - candidateScore(b));
+  return usable[0];
+}
+
+function srcsetBest(srcset: string): { url: string; size: number } {
+  let best = { url: "", size: 0 };
+  for (const part of srcset.split(",")) {
+    const bits = part.trim().split(/\s+/);
+    if (!bits[0]) continue;
+    const w = bits[1] ? parseInt(bits[1], 10) : 0;
+    const size = isNaN(w) ? 0 : w;
+    if (!best.url || size > best.size) best = { url: bits[0], size };
+  }
+  return best;
+}
+
+async function websiteLogoCandidates(
+  home: { url: URL; html: string },
+  objects: Record<string, unknown>[]
+): Promise<LogoCandidate[]> {
+  const out: LogoCandidate[] = [];
+  const html = home.html;
+  const base = home.url;
+  const add = (raw: string, tier: number, size: number) => {
+    const url = usableImageUrl(raw, base);
+    if (!url) return;
+    const ext = url.split("?")[0].toLowerCase();
+    const hinted = size || sizeHint(url);
+    out.push({
+      url,
+      tier,
+      size: ext.slice(-4) === ".svg" ? Math.max(hinted, 512) : hinted,
+    });
+  };
+
+  // 1. JSON-LD logo (Organization/LocalBusiness/publisher).
+  for (const obj of objects) {
+    const holders: Record<string, unknown>[] = [obj];
+    const pub = obj["publisher"];
+    if (pub && typeof pub === "object") holders.push(pub as Record<string, unknown>);
+    for (const h of holders) {
+      const logo = h["logo"];
+      if (typeof logo === "string") add(logo, 1, 0);
+      else if (logo && typeof logo === "object") {
+        const l = logo as Record<string, unknown>;
+        add(asString(l["url"]) || asString(l["contentUrl"]), 1, Number(l["width"]) || 0);
+      }
+    }
+  }
+
+  // 2. Header/nav logo image, then any logo-ish img on the page.
+  const headerHtml = (html.match(/<header[\s\S]*?<\/header>/i) || [""])[0] +
+    (html.match(/<nav[\s\S]*?<\/nav>/i) || [""])[0];
+  const scanImgs = (chunk: string, tier: number) => {
+    const re = /<img[^>]*>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = re.exec(chunk))) {
+      const tag = m[0];
+      const marker = [
+        tagAttr(tag, "alt"),
+        tagAttr(tag, "class"),
+        tagAttr(tag, "id"),
+        tagAttr(tag, "src"),
+      ].join(" ");
+      if (!/logo/i.test(marker)) continue;
+      if (/facebook|instagram|twitter|youtube|tiktok|linkedin/i.test(marker)) continue;
+      const fromSrcset = srcsetBest(tagAttr(tag, "srcset"));
+      const width = parseInt(tagAttr(tag, "width"), 10) || 0;
+      add(fromSrcset.url || tagAttr(tag, "src"), tier, Math.max(fromSrcset.size, width));
+    }
+  };
+  scanImgs(headerHtml, 2);
+  scanImgs(html, 3);
+
+  // 3-5. Icon links: apple-touch-icon, then favicon (rel=icon).
+  const linkRe = /<link[^>]*>/gi;
+  let lm: RegExpExecArray | null;
+  let manifestHref = "";
+  while ((lm = linkRe.exec(html))) {
+    const tag = lm[0];
+    const rel = tagAttr(tag, "rel").toLowerCase();
+    const href = tagAttr(tag, "href");
+    if (!href) continue;
+    const size = sizeHint(tagAttr(tag, "sizes"));
+    if (rel.indexOf("apple-touch-icon") >= 0) add(href, 4, size || 180);
+    else if (rel.indexOf("manifest") >= 0) manifestHref = href;
+    else if (rel.indexOf("icon") >= 0) add(href, 6, size);
+  }
+
+  // 4. Web manifest icons (largest first via size scoring).
+  if (manifestHref) {
+    try {
+      const manifestUrl = new URL(manifestHref, base);
+      const res = await fetchPage(manifestUrl, { allowJson: true });
+      const manifest = JSON.parse(res.html) as { icons?: unknown };
+      const icons = Array.isArray(manifest.icons) ? manifest.icons : [];
+      for (const icon of icons) {
+        if (!icon || typeof icon !== "object") continue;
+        const i = icon as Record<string, unknown>;
+        const purpose = asString(i["purpose"]);
+        if (purpose && purpose.indexOf("maskable") >= 0 && purpose.indexOf("any") < 0) continue;
+        const src = asString(i["src"]);
+        if (src) {
+          const url = usableImageUrl(new URL(src, res.url).toString(), base);
+          if (url) out.push({ url, tier: 5, size: sizeHint(asString(i["sizes"])) });
+        }
+      }
+    } catch {
+      // A broken manifest should not sink the fill.
+    }
+  }
+  return out;
+}
+
+// Public Facebook page profile picture, no credentials. Primary
+// route is graph.facebook.com/<page>/picture, which redirects to
+// the current profile picture; we return the graph URL itself (not
+// the signed CDN target, which expires), so the logo stays fresh.
+// og:image on the public page is the backup. Host-locked to
+// facebook.com, same SSRF guards. Facebook blocks many bots; any
+// failure returns "" and the fill continues.
+async function facebookProfilePicture(facebookUrl: string): Promise<string> {
+  let url: URL;
+  try {
+    url = new URL(/^https?:\/\//i.test(facebookUrl) ? facebookUrl : `https://${facebookUrl}`);
+  } catch {
+    return "";
+  }
+  const host = url.hostname.toLowerCase();
+  if (host !== "facebook.com" && host.slice(-13) !== ".facebook.com") return "";
+  if (/^\/(sharer|share|dialog|login|plugins)\b/i.test(url.pathname)) return "";
+
+  const segments = url.pathname.split("/").filter(Boolean);
+  let pageId = "";
+  if (segments[0] === "profile.php") pageId = url.searchParams.get("id") || "";
+  else if (segments[0] === "people" && segments.length >= 3) pageId = segments[2];
+  else if (segments.length && segments[0] !== "pages") pageId = segments[0];
+  else if (segments[0] === "pages" && segments.length >= 3) pageId = segments[2];
+
+  if (pageId && /^[A-Za-z0-9._-]+$/.test(pageId)) {
+    const graphUrl = `https://graph.facebook.com/${pageId}/picture?width=512&height=512`;
+    try {
+      await assertPublicUrl(new URL(graphUrl));
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
+      try {
+        const res = await fetch(graphUrl, {
+          method: "HEAD",
+          redirect: "manual",
+          signal: controller.signal,
+          headers: { "user-agent": USER_AGENT },
+        });
+        const type = res.headers.get("content-type") || "";
+        const loc = res.headers.get("location") || "";
+        if (
+          (res.status === 200 && type.indexOf("image") >= 0) ||
+          (res.status >= 300 && res.status < 400 && /fbcdn\.net/i.test(loc))
+        ) {
+          return graphUrl;
+        }
+      } finally {
+        clearTimeout(timer);
+      }
+    } catch {
+      // Fall through to og:image.
+    }
+  }
+
+  try {
+    const page = await fetchPage(url, {
+      hostSuffix: "facebook.com",
+      userAgent:
+        "Mozilla/5.0 (compatible; facebookexternalhit/1.1; +http://www.facebook.com/externalhit_uatext.php)",
+    });
+    const og =
+      metaContent(page.html, "og:image") || metaContent(page.html, "twitter:image");
+    if (!og) return "";
+    const img = new URL(decodeEntities(og), page.url);
+    if (img.protocol !== "https:" && img.protocol !== "http:") return "";
+    // Facebook serves a generic logo og:image for blocked/login pages.
+    if (/facebook\.com\/images\/|static\.xx\.fbcdn\.net\/rsrc\.php/i.test(img.toString())) {
+      return "";
+    }
+    return img.toString();
+  } catch {
+    return "";
+  }
+}
+
 export async function extractListingFromWebsite(
-  rawUrl: string
+  rawUrl: string,
+  opts?: { facebookUrl?: string }
 ): Promise<{
   fields: ExtractedListing;
   sources: string[];
@@ -606,19 +852,23 @@ export async function extractListingFromWebsite(
       // Ignore bad image URLs.
     }
   }
-  const logo = biz["logo"];
-  const logoUrl =
-    typeof logo === "string"
-      ? logo
-      : logo && typeof logo === "object"
-        ? asString((logo as Record<string, unknown>)["url"])
-        : "";
-  if (logoUrl) {
-    try {
-      fields.logoUrl = new URL(logoUrl, home.url).toString();
-    } catch {
-      // Ignore bad logo URLs.
-    }
+  const logoCandidate = pickLogo(await websiteLogoCandidates(home, objects));
+  // Facebook profile picture beats nothing, a bare favicon, or a
+  // known-tiny icon; a real website logo always wins.
+  const weakWebsiteLogo =
+    !logoCandidate || logoCandidate.tier >= 6 ||
+    (logoCandidate.size > 0 && logoCandidate.size < 128);
+  let facebookLogo = "";
+  if (weakWebsiteLogo) {
+    const fbUrl = (opts && opts.facebookUrl) || fields.facebookUrl || "";
+    if (fbUrl) facebookLogo = await facebookProfilePicture(fbUrl);
+  }
+  if (facebookLogo) {
+    fields.logoUrl = facebookLogo;
+    fields.logoSource = "facebook";
+  } else if (logoCandidate) {
+    fields.logoUrl = logoCandidate.url;
+    fields.logoSource = "website";
   }
 
   fields.category =
@@ -628,7 +878,7 @@ export async function extractListingFromWebsite(
   const clean: ExtractedListing = {};
   (Object.keys(fields) as (keyof ExtractedListing)[]).forEach((k) => {
     const v = fields[k];
-    if (typeof v === "string" && v.trim()) clean[k] = v.trim();
+    if (typeof v === "string" && v.trim()) (clean as Record<string, string>)[k] = v.trim();
   });
 
   const enhanced = await aiEnhancer(clean, allText);
