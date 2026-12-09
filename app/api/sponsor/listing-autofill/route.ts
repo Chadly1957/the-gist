@@ -51,6 +51,7 @@ export async function POST(req: NextRequest) {
       filled,
       sources: result.sources,
       aiUsed: result.aiUsed,
+      aiStatus: result.aiStatus,
     });
   } catch (err) {
     const message =

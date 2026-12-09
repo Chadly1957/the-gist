@@ -5,13 +5,16 @@
 // about/contact/services pages. Nothing here invents facts: badges
 // and offers are only returned when the site states them.
 //
-// AI plug-in point: the app has no AI provider configured today, and
-// adding a metered vendor needs Chad's approval at verified pricing.
-// When a provider is approved, implement `aiEnhancer` below to take
-// the extracted fields plus page text and return polished copy in the
-// same shape; the API route and portal UI need no changes.
+// AI polish: Chad approved Qwen via Vercel AI Gateway (Dec 9, 2026),
+// model alibaba/qwen4-35b-a3b on the free-credit tier
+// ($0.06/$0.36 per million input/output tokens, well under a cent
+// per fill). Auth is AI_GATEWAY_API_KEY if set, else the
+// VERCEL_OIDC_TOKEN Vercel injects into deployments. With neither,
+// or on any AI error, auto-fill gracefully falls back to the
+// script-extracted fields and says so in the result notice.
 
 import { lookup } from "dns/promises";
+import { PARTNER_CATEGORIES } from "./partner-categories";
 
 export type ExtractedListing = {
   businessName?: string;
@@ -31,13 +34,137 @@ export type ExtractedListing = {
   ctaUrl?: string;
 };
 
-type AiEnhancer = (
+export type AiStatus = "ai" | "script-only-no-auth" | "script-only-error";
+
+type AiResult = { fields: ExtractedListing; status: AiStatus };
+
+const AI_MODEL = "alibaba/qwen4-35b-a3b";
+const AI_ENDPOINT = "https://ai-gateway.vercel.sh/v1/chat/completions";
+const AI_TIMEOUT_MS = 20000;
+const AI_MAX_INPUT_CHARS = 12000;
+
+function aiAuthToken(): string {
+  return process.env.AI_GATEWAY_API_KEY || process.env.VERCEL_OIDC_TOKEN || "";
+}
+
+function parseAiJson(content: string): Record<string, unknown> | null {
+  const start = content.indexOf("{");
+  const end = content.lastIndexOf("}");
+  if (start < 0 || end <= start) return null;
+  try {
+    const parsed = JSON.parse(content.slice(start, end + 1));
+    return parsed && typeof parsed === "object"
+      ? (parsed as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+// Qwen polish pass. Only copy fields may change: short/long about,
+// offerings, category suggestion, and a current offer the site
+// explicitly states. Hours, address, phone, and badges stay
+// script-extracted only, so the model can never invent them.
+async function aiEnhancer(
   extracted: ExtractedListing,
   pageText: string
-) => Promise<ExtractedListing | null>;
+): Promise<AiResult> {
+  const token = aiAuthToken();
+  if (!token) return { fields: extracted, status: "script-only-no-auth" };
 
-// No provider configured. See header note before wiring one up.
-const aiEnhancer: AiEnhancer | null = null;
+  const categories = PARTNER_CATEGORIES.filter(
+    (c) => c.slug !== "from-the-gist"
+  )
+    .map((c) => `${c.slug} (${c.label})`)
+    .join(", ");
+  const system =
+    "You polish directory listing copy for a local business, using ONLY " +
+    "the website text provided. Never invent facts, claims, hours, " +
+    "addresses, phone numbers, or offers. Reply with strict JSON only, " +
+    "no markdown, with exactly these keys: " +
+    '"description" (string, at most 300 characters, one or two plain ' +
+    'sentences), "aboutLong" (string, two short factual paragraphs ' +
+    'separated by a blank line), "offerings" (array of at most 8 short ' +
+    'strings naming products or services the site mentions), ' +
+    '"category" (one slug from this list: ' +
+    categories +
+    '), "currentOffer" (string only if the site explicitly states an ' +
+    "offer or discount, otherwise empty string). If the text does not " +
+    "support a field, use an empty string or empty array for it.";
+  const user =
+    "Script-extracted fields (JSON):\n" +
+    JSON.stringify(extracted).slice(0, 3000) +
+    "\n\nWebsite text:\n" +
+    pageText.slice(0, AI_MAX_INPUT_CHARS);
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), AI_TIMEOUT_MS);
+  try {
+    const res = await fetch(AI_ENDPOINT, {
+      method: "POST",
+      signal: controller.signal,
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${token}`,
+      },
+      body: JSON.stringify({
+        model: AI_MODEL,
+        temperature: 0.2,
+        max_tokens: 900,
+        messages: [
+          { role: "system", content: system },
+          { role: "user", content: user },
+        ],
+      }),
+    });
+    if (!res.ok) return { fields: extracted, status: "script-only-error" };
+    const data = (await res.json()) as {
+      choices?: { message?: { content?: string } }[];
+    };
+    const content =
+      data.choices && data.choices[0] && data.choices[0].message
+        ? data.choices[0].message.content || ""
+        : "";
+    const parsed = parseAiJson(content);
+    if (!parsed) return { fields: extracted, status: "script-only-error" };
+
+    const merged: ExtractedListing = { ...extracted };
+    const description = asString(parsed["description"]).slice(0, 300);
+    if (description) merged.description = description;
+    const aboutLong = asString(parsed["aboutLong"]).slice(0, 4000);
+    if (aboutLong) merged.aboutLong = aboutLong;
+    const rawOfferings = parsed["offerings"];
+    const offerings = (Array.isArray(rawOfferings) ? rawOfferings : [])
+      .map((o) => asString(o))
+      .filter((o) => o.length >= 3 && o.length <= 70)
+      .slice(0, 8);
+    if (offerings.length) merged.offerings = offerings.join("\n");
+    const category = asString(parsed["category"]);
+    if (
+      PARTNER_CATEGORIES.some(
+        (c) => c.slug === category && c.slug !== "from-the-gist"
+      )
+    ) {
+      merged.category = category;
+    }
+    // Accept an AI-found offer only when the site text itself carries
+    // offer language, so a hallucinated deal cannot slip through.
+    const currentOffer = asString(parsed["currentOffer"]).slice(0, 200);
+    if (
+      currentOffer &&
+      /(\d+%\s*off|mention this|special offer|limited[- ]time|discount|free [a-z]+ with)/i.test(
+        pageText
+      )
+    ) {
+      merged.currentOffer = currentOffer;
+    }
+    return { fields: merged, status: "ai" };
+  } catch {
+    return { fields: extracted, status: "script-only-error" };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 const MAX_PAGES = 4;
 const MAX_BYTES = 1500000;
@@ -342,7 +469,12 @@ function discoverSubpages(html: string, base: URL): URL[] {
 
 export async function extractListingFromWebsite(
   rawUrl: string
-): Promise<{ fields: ExtractedListing; sources: string[]; aiUsed: boolean }> {
+): Promise<{
+  fields: ExtractedListing;
+  sources: string[];
+  aiUsed: boolean;
+  aiStatus: AiStatus;
+}> {
   let start: URL;
   try {
     start = new URL(/^https?:\/\//i.test(rawUrl) ? rawUrl : `https://${rawUrl}`);
@@ -499,14 +631,11 @@ export async function extractListingFromWebsite(
     if (typeof v === "string" && v.trim()) clean[k] = v.trim();
   });
 
-  let aiUsed = false;
-  let finalFields = clean;
-  if (aiEnhancer) {
-    const enhanced = await aiEnhancer(clean, allText.slice(0, 20000));
-    if (enhanced) {
-      finalFields = enhanced;
-      aiUsed = true;
-    }
-  }
-  return { fields: finalFields, sources: pages.map((p) => p.url.toString()), aiUsed };
+  const enhanced = await aiEnhancer(clean, allText);
+  return {
+    fields: enhanced.fields,
+    sources: pages.map((p) => p.url.toString()),
+    aiUsed: enhanced.status === "ai",
+    aiStatus: enhanced.status,
+  };
 }

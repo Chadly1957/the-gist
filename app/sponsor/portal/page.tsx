@@ -621,6 +621,9 @@ function PortalContent() {
         return next as typeof f;
       });
       setAutoNotice(
+        (data.aiUsed
+          ? "AI-polished copy from your website. "
+          : "Filled from your website. ") +
         (filledNow.length ? `Filled ${filledNow.join(", ")}. ` : "Nothing new to fill. ") +
         (kept.length ? `Kept your existing ${kept.join(", ")}. ` : "") +
         "Review everything below, adjust the copy, then save. Nothing is saved yet."
