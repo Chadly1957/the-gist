@@ -2,34 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { isPartnerCategory } from "@/lib/partner-categories";
 
-export const dynamic = "force-dynamic";
+import { richProfileData } from "@/lib/canonical-profile";
 
-// Rich directory profile fields (Phase 1): only written when the caller
-// sends them, so older flows can never wipe a business's page content.
-const RICH_FIELDS = ["slug","coverUrl","gallery","aboutLong","offerings","hours","address","publicPhone","facebookUrl","instagramUrl","badges","currentOffer"] as const;
-function richProfileData(body: Record<string, unknown>): { data?: Record<string, string | null>; error?: string } {
-  const data: Record<string, string | null> = {};
-  for (const f of RICH_FIELDS) {
-    if (body[f] === undefined) continue;
-    const v = typeof body[f] === "string" ? (body[f] as string).trim() : "";
-    if (f === "slug" && v && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v)) return { error: "Listing URL can only use lowercase letters, numbers, and hyphens." };
-    if ((f === "coverUrl" || f === "facebookUrl" || f === "instagramUrl") && v && !/^https?:\/\//.test(v)) return { error: "Links must start with http:// or https://." };
-    if (f === "gallery" && v) {
-      const urls = v.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
-      if (urls.length > 8) return { error: "Gallery holds up to 8 photos." };
-      if (urls.some((u) => !/^https?:\/\//.test(u))) return { error: "Gallery photos must be image links." };
-      data[f] = JSON.stringify(urls); continue;
-    }
-    if (f === "badges" && v) {
-      const allowed = ["family-owned","woman-owned","veteran-owned","locally-owned"];
-      data[f] = v.split(",").map((x) => x.trim()).filter((x) => allowed.indexOf(x) >= 0).join(",") || null; continue;
-    }
-    const cap = f === "aboutLong" ? 4000 : f === "offerings" || f === "hours" ? 2000 : 500;
-    if (v.length > cap) return { error: `${f} is too long.` };
-    data[f] = v || null;
-  }
-  return { data };
-}
+export const dynamic = "force-dynamic";
 
 
 export async function POST(req: NextRequest) {

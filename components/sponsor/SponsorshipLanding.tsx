@@ -117,6 +117,11 @@ export default function SponsorshipLanding() {
   const [heroLogoFile, setHeroLogoFile] = useState<File | null>(null);
   const [heroPortalUrl, setHeroPortalUrl] = useState("");
   const heroLogoRef = useRef<HTMLInputElement>(null);
+  // Magic auto-fill: rich directory fields pulled from the business's
+  // website, carried through signup onto the canonical listing record.
+  const [heroRich, setHeroRich] = useState<Record<string, string>>({});
+  const [heroFillBusy, setHeroFillBusy] = useState(false);
+  const [heroFillNote, setHeroFillNote] = useState("");
 
   // Starred Community Board add-on, shown right after the free signup
   // (before the success panel) while the listing is fresh. Null once
@@ -235,6 +240,37 @@ export default function SponsorshipLanding() {
     return `${MARKET_DOMAIN[market]}/sponsor/apply`;
   }
 
+  async function autoFillHero() {
+    if (!hero.website.trim()) { setHeroFillNote("Enter your website first, then tap auto-fill."); return; }
+    setHeroFillBusy(true); setHeroFillNote("");
+    try {
+      const res = await workspaceFetch("/api/sponsor/listing-autofill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ website: hero.website }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Auto-fill could not read that website.");
+      const f = data.fields || {};
+      setHero((h) => ({
+        ...h,
+        businessName: h.businessName || f.businessName || "",
+        description: h.description || f.description || "",
+        category: h.category || f.category || "",
+      }));
+      const rich: Record<string, string> = {};
+      for (const k of ["aboutLong","offerings","hours","address","publicPhone","facebookUrl","instagramUrl","badges","currentOffer","coverUrl","logoUrl"]) {
+        if (typeof f[k] === "string" && f[k]) rich[k] = f[k];
+      }
+      setHeroRich(rich);
+      setHeroFillNote(data.aiUsed
+        ? "AI-polished from your website. Check it over, tweak anything, then claim your listing."
+        : "Filled from your website. Check it over, tweak anything, then claim your listing.");
+    } catch (err) {
+      setHeroFillNote(err instanceof Error ? err.message : "Auto-fill could not read that website.");
+    } finally { setHeroFillBusy(false); }
+  }
+
   async function submitHero(e: React.FormEvent) {
     e.preventDefault();
     setHeroBusy(true);
@@ -243,7 +279,7 @@ export default function SponsorshipLanding() {
       const res = await workspaceFetch("/api/sponsor/community", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...hero }),
+        body: JSON.stringify({ ...hero, ...heroRich }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not create your listing.");
@@ -536,7 +572,13 @@ export default function SponsorshipLanding() {
                   </div>
                   <div className="grid sm:grid-cols-2 gap-3">
                     <input required type="email" placeholder="Email address *" value={hero.email} onChange={(e) => setHero({ ...hero, email: e.target.value })} className={inputCls} style={inputStyle} />
-                    <input placeholder="Website or link" value={hero.website} onChange={(e) => setHero({ ...hero, website: e.target.value })} className={inputCls} style={inputStyle} />
+                    <div className="flex gap-2">
+                      <input placeholder="Website or link" value={hero.website} onChange={(e) => setHero({ ...hero, website: e.target.value })} className={inputCls} style={inputStyle} />
+                      <button type="button" onClick={autoFillHero} disabled={heroFillBusy} title="Auto-fill from your website"
+                        className="shrink-0 px-3 rounded-xl text-sm font-semibold text-white disabled:opacity-50 hover:opacity-90" style={{ background: PINE }}>
+                        {heroFillBusy ? "Reading…" : "✦ Auto-fill"}
+                      </button>
+                    </div>
                   </div>
                   <select required value={hero.category} onChange={(e) => setHero({ ...hero, category: e.target.value })} className={inputCls} style={{ ...inputStyle, color: hero.category ? INK : MUTED }}>
                     <option value="" disabled>Directory category *</option>
@@ -544,6 +586,7 @@ export default function SponsorshipLanding() {
                       <option key={c.slug} value={c.slug}>{c.label}</option>
                     ))}
                   </select>
+                  {heroFillNote && <p className="text-xs" style={{ color: MUTED }}>{heroFillNote}</p>}
                   <div>
                     <textarea required rows={2} maxLength={300} placeholder="One or two sentences about your business *" value={hero.description} onChange={(e) => setHero({ ...hero, description: e.target.value })} className={`${inputCls} resize-none`} style={inputStyle} />
                     <p className="text-[11px] text-right" style={{ color: MUTED }}>{hero.description.length}/300</p>

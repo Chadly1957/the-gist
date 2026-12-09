@@ -3,6 +3,7 @@ import { getWorkspace } from "@/lib/workspace";
 import { workspaceUnique } from "@/lib/workspace";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { basePrisma } from "@/lib/db-base";
 import { getAdminSession } from "@/lib/auth";
 import { renderTemplate, Block, SpotlightItem, PresentingSponsorItem, PresentingPartnerItem, InArticleAdItem, EventItem, PollData, WordyData, getDealsBlockCopy, resolveDealsPlaceholders } from "@/lib/template-renderer";
 import { resolveProductSpotlightItems } from "@/lib/products";
@@ -186,10 +187,17 @@ export async function POST(req: NextRequest) {
       where: { status: "active", workspaceIds: { has: ws.id } },
       orderBy: { createdAt: "asc" },
     });
+    // Canonical identity: name/logo/website come from the directory
+    // profile record; headline/body/cta stay partnership instance copy.
+    const profileIds = active.map((p: any) => p.sponsorProfileId).filter(Boolean);
+    const profiles = profileIds.length
+      ? await basePrisma.sponsorProfile.findMany({ where: { id: { in: profileIds } }, select: { id: true, businessName: true, logoUrl: true, website: true } })
+      : [];
+    const profileById = new Map(profiles.map((pr: any) => [pr.id, pr]));
     presentingPartners = active.map((p: any) => ({
-      businessName: p.businessName,
-      logoUrl: p.logoUrl,
-      website: p.website,
+      businessName: profileById.get(p.sponsorProfileId)?.businessName ?? p.businessName,
+      logoUrl: profileById.get(p.sponsorProfileId)?.logoUrl ?? p.logoUrl,
+      website: profileById.get(p.sponsorProfileId)?.website ?? p.website,
       headline: p.headline,
       body: p.body,
       ctaUrl: p.ctaUrl,
