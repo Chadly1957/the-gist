@@ -59,6 +59,21 @@ export async function POST(req: NextRequest) {
     },
     orderBy: { createdAt: "asc" },
   });
+  // Slug chosen at signup: never let a collision fail the signup.
+  // Suffix until free (excluding this business's own profile).
+  if (rich.data && typeof rich.data.slug === "string" && rich.data.slug) {
+    const base = rich.data.slug;
+    let candidate = base;
+    for (let n = 2; n < 50; n++) {
+      const taken = await prisma.sponsorProfile.findFirst({
+        where: { slug: candidate, ...(profile ? { id: { not: profile.id } } : {}) },
+        select: { id: true },
+      });
+      if (!taken) break;
+      candidate = `${base}-${n}`;
+    }
+    rich.data.slug = candidate;
+  }
   if (!profile) {
     profile = await prisma.sponsorProfile.create({
       data: {

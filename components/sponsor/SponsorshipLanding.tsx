@@ -5,6 +5,7 @@ import Link from "@/components/workspace/WorkspaceLink";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import { workspaceFetch } from "@/lib/workspace-client";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
+import { DIRECTORY_BADGES, slugifyBusiness } from "@/lib/directory-profile";
 
 // Sponsorship landing page (October 2026 freemium restructure). Leads with
 // the free Business Directory listing: the signup form sits in the hero.
@@ -126,6 +127,7 @@ export default function SponsorshipLanding() {
   const [heroRich, setHeroRich] = useState<Record<string, string>>({});
   const [heroFillBusy, setHeroFillBusy] = useState(false);
   const [heroFillNote, setHeroFillNote] = useState("");
+  const [heroMoreOpen, setHeroMoreOpen] = useState(false);
 
   // Starred Community Board add-on, shown right after the free signup
   // (before the success panel) while the listing is fresh. Null once
@@ -270,7 +272,9 @@ export default function SponsorshipLanding() {
       for (const k of ["aboutLong","offerings","hours","address","publicPhone","facebookUrl","instagramUrl","badges","currentOffer","coverUrl","logoUrl"]) {
         if (typeof f[k] === "string" && f[k]) rich[k] = f[k];
       }
+      if (f.businessName) rich.slug = slugifyBusiness(f.businessName);
       setHeroRich(rich);
+      if (["aboutLong","offerings","hours","address","publicPhone","badges","currentOffer"].some((k) => rich[k])) setHeroMoreOpen(true);
       setHeroFillNote((data.aiUsed
         ? "AI-polished from your website. "
         : "Filled from your website. ") +
@@ -294,7 +298,7 @@ export default function SponsorshipLanding() {
       const res = await workspaceFetch("/api/sponsor/community", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...hero, ...heroRich }),
+        body: JSON.stringify({ ...hero, ...heroRich, slug: heroRich.slug || (hero.businessName ? slugifyBusiness(hero.businessName) : undefined) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not create your listing.");
@@ -706,6 +710,74 @@ export default function SponsorshipLanding() {
                         {heroGalleryFiles.length ? `${heroGalleryFiles.length} gallery photo${heroGalleryFiles.length === 1 ? "" : "s"} chosen` : "Upload gallery photos (up to 8)"}
                       </button>
                     </div>
+                    {heroRich.coverUrl && !heroCoverFile && (
+                      <div className="flex items-center gap-3 border rounded-xl p-3 mt-3" style={{ borderColor: BORDER }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={heroRich.coverUrl} alt="Cover photo found for your business" className="h-12 w-20 object-cover rounded-lg bg-gray-50 border border-gray-100" />
+                        <span className="text-sm flex-1" style={{ color: INK }}>Cover photo found from your website.</span>
+                        <button type="button" onClick={() => setHeroRich((r) => { const next = { ...r }; delete next.coverUrl; return next; })}
+                          className="text-xs hover:underline" style={{ color: MUTED }}>Remove</button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="border rounded-xl" style={{ borderColor: BORDER }}>
+                    <button type="button" onClick={() => setHeroMoreOpen((v) => !v)} className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-semibold" style={{ color: INK }}>
+                      <span>More details <span className="font-normal" style={{ color: MUTED }}>(optional, makes your page look like the sample listing)</span></span>
+                      <span style={{ color: MUTED }}>{heroMoreOpen ? "−" : "+"}</span>
+                    </button>
+                    {heroMoreOpen && (
+                      <div className="px-3 pb-3 space-y-3">
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>About your business <span className="font-normal">(long version for your directory page)</span></label>
+                          <textarea rows={4} maxLength={4000} placeholder="Tell your story. This is the main text on your directory page." value={heroRich.aboutLong || ""} onChange={(e) => setHeroRich((r) => ({ ...r, aboutLong: e.target.value }))} className={`${inputCls} resize-none`} style={inputStyle} />
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Offerings <span className="font-normal">(one per line)</span></label>
+                            <textarea rows={4} placeholder={"Fresh bread\nCustom cakes\nCatering"} value={heroRich.offerings || ""} onChange={(e) => setHeroRich((r) => ({ ...r, offerings: e.target.value }))} className={`${inputCls} resize-none`} style={inputStyle} />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Hours <span className="font-normal">(one per line)</span></label>
+                            <textarea rows={4} placeholder={"Monday: 9 AM - 5 PM"} value={heroRich.hours || ""} onChange={(e) => setHeroRich((r) => ({ ...r, hours: e.target.value }))} className={`${inputCls} resize-none`} style={inputStyle} />
+                          </div>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Address</label>
+                            <input placeholder="123 Main St, Decatur, IL" value={heroRich.address || ""} onChange={(e) => setHeroRich((r) => ({ ...r, address: e.target.value }))} className={inputCls} style={inputStyle} />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Public phone</label>
+                            <input placeholder="Shown on your listing" value={heroRich.publicPhone || ""} onChange={(e) => setHeroRich((r) => ({ ...r, publicPhone: e.target.value }))} className={inputCls} style={inputStyle} />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Current offer</label>
+                          <input placeholder="e.g. Free estimates this month" value={heroRich.currentOffer || ""} onChange={(e) => setHeroRich((r) => ({ ...r, currentOffer: e.target.value }))} className={inputCls} style={inputStyle} />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Listing web address</label>
+                          <div className="flex items-center gap-1 text-sm" style={{ color: MUTED }}>
+                            <span className="shrink-0">/partners/</span>
+                            <input placeholder="your-business-name" value={heroRich.slug !== undefined ? heroRich.slug : (hero.businessName ? slugifyBusiness(hero.businessName) : "")} onChange={(e) => setHeroRich((r) => ({ ...r, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))} className={inputCls} style={inputStyle} />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-2" style={{ color: MUTED }}>Badges</label>
+                          <div className="flex flex-wrap gap-3">
+                            {DIRECTORY_BADGES.map((b) => {
+                              const active = (heroRich.badges || "").split(",").indexOf(b.slug) >= 0;
+                              return (
+                                <label key={b.slug} className="flex items-center gap-1.5 text-sm cursor-pointer" style={{ color: INK }}>
+                                  <input type="checkbox" checked={active} style={{ accentColor: PINE }} onChange={() => setHeroRich((r) => { const cur = (r.badges || "").split(",").filter(Boolean); const next = active ? cur.filter((x) => x !== b.slug) : cur.concat([b.slug]); return { ...r, badges: next.join(",") }; })} />
+                                  {b.label}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
                   </div>
                   <label className="flex items-start gap-2.5 rounded-xl p-1 cursor-pointer">
                     <input type="checkbox" checked={hero.subscribeNewsletter} onChange={(e) => setHero({ ...hero, subscribeNewsletter: e.target.checked })}
