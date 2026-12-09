@@ -8,6 +8,7 @@ import { getPartnerDirectory } from "@/lib/partners-directory";
 import { partnerCategoryLabel } from "@/lib/partner-categories";
 import { parseBadges, badgeLabel, parseLines } from "@/lib/directory-profile";
 import { SAMPLE_LISTING, SAMPLE_LISTING_SLUG } from "@/lib/sample-listing";
+import MapsLink from "@/components/MapsLink";
 
 export const dynamic = "force-dynamic";
 
@@ -73,7 +74,7 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
           <div>
             <p className="text-xs font-bold uppercase tracking-widest text-green-700">{partnerCategoryLabel(p.category)}</p>
             <h1 className="text-3xl font-extrabold text-gray-900 tracking-tight">{p.businessName}</h1>
-            {p.address && <p className="text-sm text-gray-500 mt-1">{p.address}</p>}
+            {p.address && <p className="text-sm mt-1"><MapsLink address={p.address} businessName={p.businessName} className="text-gray-500 hover:text-green-700 hover:underline" /></p>}
             {badges.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-3">
                 {badges.map((b) => <span key={b} className="text-[11px] font-bold bg-green-50 text-green-800 border border-green-100 rounded-full px-2 py-0.5">{badgeLabel(b)}</span>)}
@@ -123,7 +124,7 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
           {(hours.length > 0 || p.publicPhone || p.ctaUrl || p.facebookUrl || p.instagramUrl || p.address) && (
             <section className="border border-gray-200 rounded-2xl p-5 lg:sticky lg:top-6">
               <h2 className="text-lg font-bold text-gray-900 mb-3">Visit</h2>
-              {p.address && <p className="text-sm text-gray-700 mb-3">{p.address}</p>}
+              {p.address && <p className="text-sm mb-3"><MapsLink address={p.address} businessName={p.businessName} className="text-gray-700 hover:text-green-700 hover:underline" /></p>}
               {hours.map((h) => <p key={h} className="text-sm text-gray-700">{h}</p>)}
               <div className="flex flex-wrap gap-2 mt-4">
                 {p.ctaUrl && <a href={p.ctaUrl} target="_blank" rel="noopener noreferrer" className="px-4 py-2 bg-green-700 text-white rounded-lg font-semibold text-sm hover:bg-green-800">{p.ctaLabel || "Visit Website"}</a>}
@@ -137,7 +138,7 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
 
         <div className="mt-10 text-center border border-green-100 bg-green-50 rounded-2xl px-6 py-8">
           <p className="font-bold text-gray-900 mb-1">Your business belongs here</p>
-          <p className="text-sm text-gray-600 mb-4">Community Partner listings are free in {ws.area}.</p>
+          <p className="text-sm text-gray-600 mb-4">Community Partner listings are free in{" "}{ws.area}.</p>
           <Link href="/sponsor#free-signup" className="inline-block px-5 py-2.5 bg-green-700 text-white rounded-lg font-semibold text-sm hover:bg-green-800">Get your free listing</Link>
         </div>
       </div>

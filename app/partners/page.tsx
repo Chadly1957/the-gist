@@ -15,6 +15,7 @@ import { PREMIUM_SHOWING_STATUSES } from "@/lib/premium-directory";
 import { getPartnerDirectory } from "@/lib/partners-directory";
 import { parseBadges, badgeLabel } from "@/lib/directory-profile";
 import { STARRED_LIVE_STATUSES } from "@/lib/starred-board";
+import MapsLink from "@/components/MapsLink";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +30,7 @@ export const dynamic = "force-dynamic";
 // One directory card. Premium cards are the exact same markup with a
 // gold border and a PREMIUM PARTNER eyebrow above the business name.
 function PartnerCard({ p, premium = false, starred = false }: { p: any; premium?: boolean; starred?: boolean }) {
-  const photo = p.coverUrl || (p.gallery && p.gallery[0]) || null;
+  const photo = p.coverUrl || (p.gallery && p.gallery[0]) || p.logoUrl || null;
   const isNew = Date.now() - new Date(p.approvedAt || p.createdAt).getTime() < 30 * 24 * 3600 * 1000;
   const chips: string[] = [];
   if (premium) chips.push("Premium");
@@ -44,7 +45,7 @@ function PartnerCard({ p, premium = false, starred = false }: { p: any; premium?
           <div className="aspect-[16/9] w-full overflow-hidden bg-gray-100"><Image src={photo} alt={p.businessName} width={800} height={450} className="block h-full w-full object-cover" unoptimized /></div>
         ) : (
           <div className="aspect-[16/9] w-full bg-green-50 flex items-center justify-center">
-            {p.logoUrl ? <Image src={p.logoUrl} alt={p.businessName} width={120} height={120} className="max-h-24 w-auto object-contain" unoptimized /> : <span className="text-green-700 font-bold text-4xl">{p.businessName.charAt(0)}</span>}
+            <span className="text-green-700 font-bold text-4xl">{p.businessName.charAt(0)}</span>
           </div>
         )}
       </Link>
@@ -55,7 +56,7 @@ function PartnerCard({ p, premium = false, starred = false }: { p: any; premium?
           </div>
         )}
         <Link href={`/partners/${p.slug}`} className="font-bold text-gray-900 leading-snug hover:underline">{p.businessName}</Link>
-        {p.address && <p className="text-xs text-gray-500 mt-1">{p.address}</p>}
+        {p.address && <p className="text-xs mt-1"><MapsLink address={p.address} businessName={p.businessName} className="text-gray-500 hover:text-green-700 hover:underline" /></p>}
         <p className="text-sm text-gray-600 leading-relaxed flex-1 mt-2">{p.description}</p>
         {p.currentOffer && <p className="text-sm font-semibold text-green-800 mt-2">{p.currentOffer}</p>}
         <div className="flex gap-2 mt-4">

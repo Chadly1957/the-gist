@@ -236,6 +236,10 @@ function PortalContent() {
   const [sNotice, setSNotice] = useState("");
   const [sSuccess, setSSuccess] = useState(false);
   const [sShowPreview, setSShowPreview] = useState(false);
+  const [autoUrl, setAutoUrl] = useState("");
+  const [autoBusy, setAutoBusy] = useState(false);
+  const [autoError, setAutoError] = useState("");
+  const [autoNotice, setAutoNotice] = useState("");
   const sFileRef = useRef<HTMLInputElement>(null);
 
   // Profile edit form
@@ -588,6 +592,44 @@ function PortalContent() {
       else setError(data.error || "Upload failed.");
     } catch (_e) { setError("Upload failed."); }
     finally { setUploading(false); }
+  }
+
+  async function runAutofill() {
+    const website = (autoUrl || sForm.ctaUrl || "").trim();
+    if (!website) { setAutoError("Enter your website first."); return; }
+    setAutoBusy(true); setAutoError(""); setAutoNotice("");
+    try {
+      const res = await workspaceFetch("/api/sponsor/listing-autofill", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ token, website }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) throw new Error(data.error || "Auto-fill could not read that website.");
+      const labels: Record<string, string> = { businessName: "business name", description: "short about", aboutLong: "long about", offerings: "offerings", hours: "hours", address: "address", publicPhone: "public phone", facebookUrl: "Facebook", instagramUrl: "Instagram", category: "category", badges: "badges", currentOffer: "current offer", coverUrl: "cover photo", logoUrl: "logo", ctaUrl: "website link" };
+      const filledNow: string[] = [];
+      const kept: string[] = [];
+      setSForm((f) => {
+        const next = { ...f } as Record<string, string>;
+        for (const key of Object.keys(data.fields || {})) {
+          if (!(key in next)) continue;
+          const value = String(data.fields[key] || "").trim();
+          if (!value) continue;
+          if (!next[key]) { next[key] = value; filledNow.push(labels[key] || key); }
+          else if (next[key] !== value) kept.push(labels[key] || key);
+        }
+        return next as typeof f;
+      });
+      setAutoNotice(
+        (filledNow.length ? `Filled ${filledNow.join(", ")}. ` : "Nothing new to fill. ") +
+        (kept.length ? `Kept your existing ${kept.join(", ")}. ` : "") +
+        "Review everything below, adjust the copy, then save. Nothing is saved yet."
+      );
+    } catch (err) {
+      setAutoError(err instanceof Error ? err.message : "Auto-fill could not read that website.");
+    } finally {
+      setAutoBusy(false);
+    }
   }
 
   async function submitSpotlight(e: React.FormEvent) {
@@ -1321,6 +1363,19 @@ function PortalContent() {
 
                 <div className="border-t border-gray-100 pt-4 space-y-4">
                   <p className="text-sm font-bold text-gray-900">Your directory page <span className="font-normal text-gray-400">(all optional, free)</span></p>
+                  <div className="border border-green-100 bg-green-50 rounded-xl px-4 py-3">
+                    <p className="text-sm font-semibold text-gray-900">Fill this in from your website</p>
+                    <p className="text-xs text-gray-600 mt-0.5 mb-2">We will read your site and fill the blank fields below. You review and edit before saving.</p>
+                    <div className="flex flex-col sm:flex-row gap-2">
+                      <input value={autoUrl} onChange={(e) => setAutoUrl(e.target.value)} placeholder={sForm.ctaUrl || "yourbusiness.com"} className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white" />
+                      <button type="button" onClick={runAutofill} disabled={autoBusy} className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-green-700 hover:bg-green-800 disabled:opacity-50 text-white rounded-lg font-semibold text-sm">
+                        <svg className={`w-4 h-4 ${autoBusy ? "animate-spin" : ""}`} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l1.8 5.6L19 9l-5.2 1.4L12 16l-1.8-5.6L5 9l5.2-1.4L12 2zM19 14l.9 2.6L22.5 17.5l-2.6.9L19 21l-.9-2.6-2.6-.9 2.6-.9L19 14zM5 15l.7 2 2 .7-2 .7L5 20.5l-.7-2.1-2-.7 2-.7L5 15z"/></svg>
+                        {autoBusy ? "Reading your website..." : "Auto-fill"}
+                      </button>
+                    </div>
+                    {autoError && <p className="text-sm text-red-600 mt-2">{autoError}</p>}
+                    {autoNotice && <p className="text-sm text-green-800 mt-2">{autoNotice}</p>}
+                  </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label className="block text-xs font-semibold text-gray-600 mb-1">Listing URL slug</label>
                       <input value={sForm.slug} onChange={(e) => setSForm((f) => ({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))} placeholder="your-business-name" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
