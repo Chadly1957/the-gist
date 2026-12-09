@@ -7,10 +7,12 @@ import { getWorkspace, getWorkspaceUrl } from "@/lib/workspace";
 import { getPartnerDirectory } from "@/lib/partners-directory";
 import { partnerCategoryLabel } from "@/lib/partner-categories";
 import { parseBadges, badgeLabel, parseLines } from "@/lib/directory-profile";
+import { SAMPLE_LISTING, SAMPLE_LISTING_SLUG } from "@/lib/sample-listing";
 
 export const dynamic = "force-dynamic";
 
 async function findPartner(slug: string) {
+  if (slug === SAMPLE_LISTING_SLUG) return SAMPLE_LISTING;
   const { partners } = await getPartnerDirectory();
   return partners.filter((p) => p.slug === slug)[0] || null;
 }
@@ -25,6 +27,7 @@ export async function generateMetadata({ params }: { params: { slug: string } })
   return {
     title,
     description,
+    robots: params.slug === SAMPLE_LISTING_SLUG ? { index: false, follow: false } : undefined,
     openGraph: { title, description, images: image ? [image] : undefined },
   };
 }
@@ -52,8 +55,14 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
     <div className="min-h-screen bg-white">
       <SiteHeader />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12">
         <Link href="/partners" className="text-sm text-green-700 hover:underline">← All Community Partners</Link>
+        {params.slug === SAMPLE_LISTING_SLUG && (
+          <div className="mt-4 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4">
+            <p className="text-xs font-bold uppercase tracking-widest text-amber-700 mb-1">Sample Listing</p>
+            <p className="text-sm text-gray-700">This is a demo profile showing everything your business can add to its free listing: photos, about, offerings, hours, badges, and a current offer. Add yours from your sponsor portal.</p>
+          </div>
+        )}
         {(p.coverUrl || p.gallery[0]) && (
           <Image src={p.coverUrl || p.gallery[0]} alt={p.businessName} width={1200} height={540} className="w-full h-64 sm:h-80 object-cover rounded-2xl mt-4" unoptimized />
         )}
@@ -78,9 +87,9 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
           </div>
         )}
 
-        <div className="mt-8 space-y-8">
+        <div className="mt-8 grid lg:grid-cols-[1fr_320px] gap-10 items-start"><div className="space-y-10 min-w-0">
           <section>
-            <h2 className="text-lg font-bold text-gray-900 mb-2">About</h2>
+            <h2 className="text-lg font-bold text-gray-900 mb-3 pb-2 border-b border-gray-100">About</h2>
             {(p.aboutLong || p.description || "").split(/\n+/).filter(Boolean).map((para, i) => (
               <p key={i} className="text-gray-700 leading-relaxed mb-3">{para}</p>
             ))}
@@ -88,7 +97,7 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
 
           {offerings.length > 0 && (
             <section>
-              <h2 className="text-lg font-bold text-gray-900 mb-2">Offerings</h2>
+              <h2 className="text-lg font-bold text-gray-900 mb-3 pb-2 border-b border-gray-100">Offerings</h2>
               <ul className="grid sm:grid-cols-2 gap-2">
                 {offerings.map((o) => <li key={o} className="text-gray-700 border border-gray-100 rounded-lg px-3 py-2 text-sm">{o}</li>)}
               </ul>
@@ -97,16 +106,18 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
 
           {p.gallery.length > 0 && (
             <section>
-              <h2 className="text-lg font-bold text-gray-900 mb-2">Gallery</h2>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                {p.gallery.map((src) => <Image key={src} src={src} alt={p.businessName} width={400} height={300} className="w-full h-32 object-cover rounded-xl" unoptimized />)}
+              <h2 className="text-lg font-bold text-gray-900 mb-3 pb-2 border-b border-gray-100">Gallery</h2>
+              <div className="grid grid-cols-2 gap-3">
+                {p.gallery.map((src) => <Image key={src} src={src} alt={p.businessName} width={400} height={300} className="w-full h-40 object-cover rounded-xl" unoptimized />)}
               </div>
             </section>
           )}
 
-          {(hours.length > 0 || p.publicPhone || p.ctaUrl || p.facebookUrl || p.instagramUrl) && (
-            <section className="border border-gray-200 rounded-2xl p-5">
+          </div>
+          {(hours.length > 0 || p.publicPhone || p.ctaUrl || p.facebookUrl || p.instagramUrl || p.address) && (
+            <section className="border border-gray-200 rounded-2xl p-5 lg:sticky lg:top-6">
               <h2 className="text-lg font-bold text-gray-900 mb-3">Visit</h2>
+              {p.address && <p className="text-sm text-gray-700 mb-3">{p.address}</p>}
               {hours.map((h) => <p key={h} className="text-sm text-gray-700">{h}</p>)}
               <div className="flex flex-wrap gap-2 mt-4">
                 {p.ctaUrl && <a href={p.ctaUrl} target="_blank" rel="noopener noreferrer" className="px-4 py-2 bg-green-700 text-white rounded-lg font-semibold text-sm hover:bg-green-800">{p.ctaLabel || "Visit Website"}</a>}
