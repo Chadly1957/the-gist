@@ -1,6 +1,7 @@
 import { prisma } from "./db";
 import { PARTNER_CATEGORIES } from "./partner-categories";
 import { LOCAL_CATEGORY_INDEX_MIN, isLocalCategorySlug } from "./local-seo";
+import { listingSlug, parseGallery } from "./directory-profile";
 
 // The public Community Partner directory set for this workspace, shared
 // by /partners, the /local category pages + hub, and the sitemap so all
@@ -25,7 +26,7 @@ export async function getPartnerDirectory() {
       // the profile (single source of truth, unified 2026-11-12). The
       // listing columns are legacy snapshots kept as a fallback.
       sponsor: {
-        select: { businessName: true, logoUrl: true, description: true, website: true, category: true },
+        select: { businessName: true, logoUrl: true, description: true, website: true, category: true, slug: true, coverUrl: true, gallery: true, aboutLong: true, offerings: true, hours: true, address: true, publicPhone: true, facebookUrl: true, instagramUrl: true, badges: true, currentOffer: true },
       },
     },
     orderBy: { createdAt: "desc" },
@@ -42,6 +43,18 @@ export async function getPartnerDirectory() {
     description: sponsor.description ?? r.description,
     ctaUrl: sponsor.website ?? r.ctaUrl,
     category: sponsor.category ?? r.category,
+    slug: listingSlug(sponsor),
+    coverUrl: sponsor.coverUrl,
+    gallery: parseGallery(sponsor.gallery),
+    aboutLong: sponsor.aboutLong,
+    offerings: sponsor.offerings,
+    hours: sponsor.hours,
+    address: sponsor.address,
+    publicPhone: sponsor.publicPhone,
+    facebookUrl: sponsor.facebookUrl,
+    instagramUrl: sponsor.instagramUrl,
+    badges: sponsor.badges,
+    currentOffer: sponsor.currentOffer,
   }));
 
   const seen = new Set<string>();
@@ -52,6 +65,11 @@ export async function getPartnerDirectory() {
     return true;
   });
   partners.sort((a, b) => a.businessName.localeCompare(b.businessName));
+  const slugSeen = new Set<string>();
+  for (const p of partners) {
+    if (slugSeen.has(p.slug)) p.slug = `${p.slug}-${p.id.slice(-6).toLowerCase()}`;
+    slugSeen.add(p.slug);
+  }
 
   const byCategory = new Map<string, typeof partners>();
   for (const cat of PARTNER_CATEGORIES) {

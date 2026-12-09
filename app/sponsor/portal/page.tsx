@@ -12,6 +12,7 @@ import WeekBookingFlow, { WeekTier, WeekBookingPrefill } from "@/components/spon
 import BoardBoostPrompt from "@/components/BoardBoostPrompt";
 import SiteHeader from "@/components/SiteHeader";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
+import { DIRECTORY_BADGES } from "@/lib/directory-profile";
 
 interface Spotlight {
   id: string;
@@ -118,6 +119,18 @@ interface Profile {
   logoUrl: string | null;
   description: string | null;
   category: string | null;
+  slug: string | null;
+  coverUrl: string | null;
+  gallery: string | null;
+  aboutLong: string | null;
+  offerings: string | null;
+  hours: string | null;
+  address: string | null;
+  publicPhone: string | null;
+  facebookUrl: string | null;
+  instagramUrl: string | null;
+  badges: string | null;
+  currentOffer: string | null;
   spotlights: Spotlight[];
   bookings: Booking[];
 }
@@ -211,8 +224,13 @@ function PortalContent() {
 
   // Spotlight form
   const [editingSpotlight, setEditingSpotlight] = useState<Spotlight | null>(null);
-  const [sForm, setSForm] = useState({ businessName: "", logoUrl: "", description: "", ctaLabel: "Visit Website", ctaUrl: "", category: "" });
+  const [sForm, setSForm] = useState({ businessName: "", logoUrl: "", description: "", ctaLabel: "Visit Website", ctaUrl: "", category: "", slug: "", coverUrl: "", gallery: "", aboutLong: "", offerings: "", hours: "", address: "", publicPhone: "", facebookUrl: "", instagramUrl: "", badges: "", currentOffer: "" });
   const [sUploading, setSUploading] = useState(false);
+  function listingFormFrom(existing: Spotlight, prof: Profile) {
+    let gallery = "";
+    try { const g = JSON.parse(prof.gallery || "[]"); gallery = Array.isArray(g) ? g.join("\n") : ""; } catch { gallery = prof.gallery || ""; }
+    return { businessName: prof.businessName, logoUrl: prof.logoUrl || existing.logoUrl || "", description: prof.description || existing.description, ctaLabel: existing.ctaLabel, ctaUrl: prof.website || existing.ctaUrl, category: prof.category || existing.category || "", slug: prof.slug || "", coverUrl: prof.coverUrl || "", gallery, aboutLong: prof.aboutLong || "", offerings: prof.offerings || "", hours: prof.hours || "", address: prof.address || "", publicPhone: prof.publicPhone || "", facebookUrl: prof.facebookUrl || "", instagramUrl: prof.instagramUrl || "", badges: prof.badges || "", currentOffer: prof.currentOffer || "" };
+  }
   const [sSubmitting, setSSubmitting] = useState(false);
   const [sError, setSError] = useState("");
   const [sNotice, setSNotice] = useState("");
@@ -600,7 +618,7 @@ function PortalContent() {
           const existing = data.listing as Spotlight;
           setProfile((p) => p ? { ...p, spotlights: p.spotlights.some((s) => s.id === existing.id) ? p.spotlights : [existing, ...p.spotlights] } : p);
           setEditingSpotlight(existing);
-          setSForm({ businessName: existing.businessName, logoUrl: existing.logoUrl || "", description: existing.description, ctaLabel: existing.ctaLabel, ctaUrl: existing.ctaUrl, category: existing.category || "" });
+          setSForm(profile ? listingFormFrom(existing, profile) : sForm);
           setSNotice("You already have a business listing, so we didn't create a second one. You're editing your existing listing now: make your changes and hit save.");
         }
         else setSError(data.error || "Submission failed.");
@@ -756,7 +774,7 @@ function PortalContent() {
     const existing = profile.spotlights.find((s) => ["pending", "approved", "active"].includes(s.status));
     if (existing) {
       setEditingSpotlight(existing);
-      setSForm({ businessName: profile.businessName, logoUrl: profile.logoUrl || existing.logoUrl || "", description: profile.description || existing.description, ctaLabel: existing.ctaLabel, ctaUrl: profile.website || existing.ctaUrl, category: profile.category || existing.category || "" });
+      setSForm(listingFormFrom(existing, profile));
     }
     setSError("");
     setSSuccess(false);
@@ -1128,7 +1146,7 @@ function PortalContent() {
                       <div className="flex flex-col items-end gap-1.5 shrink-0">
                         <StatusBadge status={s.status} />
                         <button
-                          onClick={() => { setEditingSpotlight(s); setSForm({ businessName: profile.businessName, logoUrl: profile.logoUrl || s.logoUrl || "", description: profile.description || s.description, ctaLabel: s.ctaLabel, ctaUrl: profile.website || s.ctaUrl, category: profile.category || s.category || "" }); setSError(""); setSSuccess(false); setView("spotlight"); }}
+                          onClick={() => { setEditingSpotlight(s); setSForm(listingFormFrom(s, profile)); setSError(""); setSSuccess(false); setView("spotlight"); }}
                           className="text-xs text-green-700 hover:underline"
                         >
                           Edit
@@ -1231,7 +1249,7 @@ function PortalContent() {
                         const s = profile.spotlights.find((x) => ["pending", "approved", "active"].includes(x.status));
                         if (s) {
                           setEditingSpotlight(s);
-                          setSForm({ businessName: profile.businessName, logoUrl: profile.logoUrl || s.logoUrl || "", description: profile.description || s.description, ctaLabel: s.ctaLabel, ctaUrl: profile.website || s.ctaUrl, category: profile.category || s.category || "" });
+                          setSForm(listingFormFrom(s, profile));
                           setSError(""); setSNotice("");
                         }
                       }}
@@ -1299,6 +1317,46 @@ function PortalContent() {
                     <UrlInput value={sForm.ctaUrl} onChange={(val) => setSForm((f) => ({ ...f, ctaUrl: val }))} required placeholder="https://"
                       className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
                   </div>
+                </div>
+
+                <div className="border-t border-gray-100 pt-4 space-y-4">
+                  <p className="text-sm font-bold text-gray-900">Your directory page <span className="font-normal text-gray-400">(all optional, free)</span></p>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label className="block text-xs font-semibold text-gray-600 mb-1">Listing URL slug</label>
+                      <input value={sForm.slug} onChange={(e) => setSForm((f) => ({ ...f, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))} placeholder="your-business-name" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                    <div><label className="block text-xs font-semibold text-gray-600 mb-1">Public phone</label>
+                      <input value={sForm.publicPhone} onChange={(e) => setSForm((f) => ({ ...f, publicPhone: e.target.value }))} placeholder="Shown on your listing" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                  </div>
+                  <div><label className="block text-xs font-semibold text-gray-600 mb-1">Cover photo</label>
+                    <div className="flex gap-2"><UrlInput value={sForm.coverUrl} onChange={(val) => setSForm((f) => ({ ...f, coverUrl: val }))} placeholder="https://... or upload" className="flex-1 px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+                    <label className="cursor-pointer px-3 py-2 border border-gray-200 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-50">Upload<input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, setSUploading, (url) => setSForm((fm) => ({ ...fm, coverUrl: url })), setSError); }} /></label></div>
+                    {sForm.coverUrl && <img src={sForm.coverUrl} alt="Cover preview" className="mt-2 h-24 w-full object-cover rounded-lg" />}</div>
+                  <div><label className="block text-xs font-semibold text-gray-600 mb-1">Gallery photos <span className="font-normal text-gray-400">(one image link per line, up to 8)</span></label>
+                    <textarea value={sForm.gallery} onChange={(e) => setSForm((f) => ({ ...f, gallery: e.target.value }))} rows={3} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" />
+                    <label className="inline-block mt-1 cursor-pointer px-3 py-2 border border-gray-200 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-50">Upload a gallery photo<input type="file" accept="image/*" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) handleImageUpload(f, setSUploading, (url) => setSForm((fm) => ({ ...fm, gallery: [fm.gallery, url].filter(Boolean).join("\n") })), setSError); }} /></label></div>
+                  <div><label className="block text-xs font-semibold text-gray-600 mb-1">Long about</label>
+                    <textarea value={sForm.aboutLong} onChange={(e) => setSForm((f) => ({ ...f, aboutLong: e.target.value }))} rows={5} maxLength={4000} placeholder="Tell your story. This is the main text on your directory page." className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label className="block text-xs font-semibold text-gray-600 mb-1">Offerings <span className="font-normal text-gray-400">(one per line)</span></label>
+                      <textarea value={sForm.offerings} onChange={(e) => setSForm((f) => ({ ...f, offerings: e.target.value }))} rows={4} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                    <div><label className="block text-xs font-semibold text-gray-600 mb-1">Hours <span className="font-normal text-gray-400">(one per line)</span></label>
+                      <textarea value={sForm.hours} onChange={(e) => setSForm((f) => ({ ...f, hours: e.target.value }))} rows={4} placeholder={"Monday: 9 AM - 5 PM"} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                  </div>
+                  <div><label className="block text-xs font-semibold text-gray-600 mb-1">Address</label>
+                    <input value={sForm.address} onChange={(e) => setSForm((f) => ({ ...f, address: e.target.value }))} className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div><label className="block text-xs font-semibold text-gray-600 mb-1">Facebook link</label>
+                      <UrlInput value={sForm.facebookUrl} onChange={(val) => setSForm((f) => ({ ...f, facebookUrl: val }))} placeholder="https://" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                    <div><label className="block text-xs font-semibold text-gray-600 mb-1">Instagram link</label>
+                      <UrlInput value={sForm.instagramUrl} onChange={(val) => setSForm((f) => ({ ...f, instagramUrl: val }))} placeholder="https://" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                  </div>
+                  <div><label className="block text-xs font-semibold text-gray-600 mb-1">Current offer</label>
+                    <input value={sForm.currentOffer} onChange={(e) => setSForm((f) => ({ ...f, currentOffer: e.target.value }))} placeholder="e.g. Free estimates this month" className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm" /></div>
+                  <div><label className="block text-xs font-semibold text-gray-600 mb-2">Badges</label>
+                    <div className="flex flex-wrap gap-3">{DIRECTORY_BADGES.map((b) => {
+                      const active = sForm.badges.split(",").indexOf(b.slug) >= 0;
+                      return <label key={b.slug} className="flex items-center gap-1.5 text-sm text-gray-700"><input type="checkbox" checked={active} onChange={() => setSForm((f) => { const cur = f.badges.split(",").filter(Boolean); const next = active ? cur.filter((x) => x !== b.slug) : cur.concat([b.slug]); return { ...f, badges: next.join(",") }; })} />{b.label}</label>;
+                    })}</div></div>
                 </div>
 
                 {sNotice && <p className="text-sm text-green-700 bg-green-50 border border-green-100 rounded-lg px-3 py-2">{sNotice}</p>}

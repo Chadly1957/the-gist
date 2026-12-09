@@ -275,6 +275,23 @@ model SponsorProfile {
   // and Board prefill all read description/category from here.
   description   String?
   category      String?
+  // Rich public directory profile (Phase 1, 2026-12-09): all optional
+  // UGC the business manages in the sponsor portal. publicPhone is the
+  // listing phone the business chose to publish; it is never the
+  // account contact phone above. gallery/offerings/badges are JSON or
+  // line/comma text parsed by lib/directory-profile.ts.
+  slug          String?
+  coverUrl      String?
+  gallery       String?
+  aboutLong     String?
+  offerings     String?
+  hours         String?
+  address       String?
+  publicPhone   String?
+  facebookUrl   String?
+  instagramUrl  String?
+  badges        String?
+  currentOffer  String?
   magicToken    String               @unique @default(cuid())
   // Last portal visit, stamped on every portal load (2026-12-03): drives
   // the portal-usage card on the admin dashboard. Null = never opened it.
@@ -296,6 +313,7 @@ model SponsorProfile {
   kitSends      SponsorKitSend[]
 
   @@unique([id, workspaceId])
+  @@unique([workspaceId, slug])
   // One person can own several businesses: email alone is not unique.
   // Find-or-create flows match on email + business name.
   @@index([workspaceId, email])

@@ -4,8 +4,37 @@ import { isPartnerCategory } from "@/lib/partner-categories";
 
 export const dynamic = "force-dynamic";
 
+// Rich directory profile fields (Phase 1): only written when the caller
+// sends them, so older flows can never wipe a business's page content.
+const RICH_FIELDS = ["slug","coverUrl","gallery","aboutLong","offerings","hours","address","publicPhone","facebookUrl","instagramUrl","badges","currentOffer"] as const;
+function richProfileData(body: Record<string, unknown>): { data?: Record<string, string | null>; error?: string } {
+  const data: Record<string, string | null> = {};
+  for (const f of RICH_FIELDS) {
+    if (body[f] === undefined) continue;
+    const v = typeof body[f] === "string" ? (body[f] as string).trim() : "";
+    if (f === "slug" && v && !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v)) return { error: "Listing URL can only use lowercase letters, numbers, and hyphens." };
+    if ((f === "coverUrl" || f === "facebookUrl" || f === "instagramUrl") && v && !/^https?:\/\//.test(v)) return { error: "Links must start with http:// or https://." };
+    if (f === "gallery" && v) {
+      const urls = v.split(/\n|,/).map((x) => x.trim()).filter(Boolean);
+      if (urls.length > 8) return { error: "Gallery holds up to 8 photos." };
+      if (urls.some((u) => !/^https?:\/\//.test(u))) return { error: "Gallery photos must be image links." };
+      data[f] = JSON.stringify(urls); continue;
+    }
+    if (f === "badges" && v) {
+      const allowed = ["family-owned","woman-owned","veteran-owned","locally-owned"];
+      data[f] = v.split(",").map((x) => x.trim()).filter((x) => allowed.indexOf(x) >= 0).join(",") || null; continue;
+    }
+    const cap = f === "aboutLong" ? 4000 : f === "offerings" || f === "hours" ? 2000 : 500;
+    if (v.length > cap) return { error: `${f} is too long.` };
+    data[f] = v || null;
+  }
+  return { data };
+}
+
+
 export async function POST(req: NextRequest) {
-  const { token, businessName, description, ctaUrl, ctaLabel, logoUrl, category } = await req.json();
+  const body = await req.json();
+  const { token, businessName, description, ctaUrl, ctaLabel, logoUrl, category } = body;
 
   if (!token) return NextResponse.json({ error: "Token required." }, { status: 401 });
 
@@ -49,9 +78,12 @@ export async function POST(req: NextRequest) {
   // The profile is the single source of truth for the business's public
   // info: the listing creation writes it there, and the listing itself
   // keeps a snapshot of the same values (legacy columns, see schema).
+  const rich = richProfileData(body);
+  if (rich.error) return NextResponse.json({ error: rich.error }, { status: 400 });
   await prisma.sponsorProfile.update({
     where: { id: profile.id },
     data: {
+      ...rich.data,
       businessName: businessName.trim(),
       description: description.trim(),
       logoUrl: logoUrl?.trim() || null,
@@ -76,7 +108,8 @@ export async function POST(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const { token, id, businessName, description, ctaUrl, ctaLabel, logoUrl, category } = await req.json();
+  const body = await req.json();
+  const { token, id, businessName, description, ctaUrl, ctaLabel, logoUrl, category } = body;
 
   if (!token || !id) return NextResponse.json({ error: "Token and listing ID required." }, { status: 400 });
 
@@ -116,7 +149,15 @@ export async function PATCH(req: NextRequest) {
   if (category !== undefined) {
     profileData.category = isPartnerCategory(category) ? category : null;
   }
-  await prisma.sponsorProfile.update({ where: { id: profile.id }, data: profileData });
+  const rich = richProfileData(body);
+  if (rich.error) return NextResponse.json({ error: rich.error }, { status: 400 });
+  Object.assign(profileData, rich.data);
+  try {
+    await prisma.sponsorProfile.update({ where: { id: profile.id }, data: profileData });
+  } catch (e: any) {
+    if (e && e.code === "P2002") return NextResponse.json({ error: "That listing URL is already taken." }, { status: 409 });
+    throw e;
+  }
 
   const updated = await prisma.spotlightListing.update({
     where: { id },

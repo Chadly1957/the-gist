@@ -12,6 +12,9 @@ import {
 } from "@/lib/partner-categories";
 import { isLocalCategorySlug } from "@/lib/local-seo";
 import { PREMIUM_SHOWING_STATUSES } from "@/lib/premium-directory";
+import { getPartnerDirectory } from "@/lib/partners-directory";
+import { parseBadges, badgeLabel } from "@/lib/directory-profile";
+import { STARRED_LIVE_STATUSES } from "@/lib/starred-board";
 
 export const dynamic = "force-dynamic";
 
@@ -25,49 +28,41 @@ export const dynamic = "force-dynamic";
 // (unified 2026-11-12), and the listing columns are legacy snapshots.
 // One directory card. Premium cards are the exact same markup with a
 // gold border and a PREMIUM PARTNER eyebrow above the business name.
-function PartnerCard({ p, premium = false }: { p: {
-  id: string;
-  businessName: string;
-  logoUrl: string | null;
-  description: string | null;
-  ctaUrl: string | null;
-  ctaLabel: string | null;
-}; premium?: boolean }) {
+function PartnerCard({ p, premium = false, starred = false }: { p: any; premium?: boolean; starred?: boolean }) {
+  const photo = p.coverUrl || (p.gallery && p.gallery[0]) || null;
+  const isNew = Date.now() - new Date(p.approvedAt || p.createdAt).getTime() < 30 * 24 * 3600 * 1000;
+  const chips: string[] = [];
+  if (premium) chips.push("Premium");
+  if (starred) chips.push("Starred");
+  if (isNew) chips.push("New");
+  if (p.currentOffer) chips.push("Has Offer");
+  for (const b of parseBadges(p.badges)) chips.push(badgeLabel(b));
   return (
-    <div className={`border rounded-2xl p-5 flex flex-col ${premium ? "border-[#f59e0b]" : "border-gray-200"}`}>
-      {premium && (
-        <p className="text-[11px] font-bold tracking-[0.14em] text-amber-600 mb-2">PREMIUM PARTNER</p>
-      )}
-      <div className="flex items-center gap-4 mb-3">
-        {p.logoUrl ? (
-          <Image
-            src={p.logoUrl}
-            alt={p.businessName}
-            width={60}
-            height={60}
-            className="w-14 h-14 object-contain rounded shrink-0"
-            unoptimized
-          />
+    <div className={`border rounded-2xl overflow-hidden flex flex-col ${premium ? "border-[#f59e0b]" : "border-gray-200"}`}>
+      <Link href={`/partners/${p.slug}`} className="block">
+        {photo ? (
+          <Image src={photo} alt={p.businessName} width={640} height={360} className="w-full h-40 object-cover" unoptimized />
         ) : (
-          <div className="w-14 h-14 rounded bg-green-100 flex items-center justify-center shrink-0">
-            <span className="text-green-700 font-bold text-xl">
-              {p.businessName.charAt(0)}
-            </span>
+          <div className="w-full h-40 bg-green-50 flex items-center justify-center">
+            {p.logoUrl ? <Image src={p.logoUrl} alt={p.businessName} width={120} height={120} className="max-h-24 w-auto object-contain" unoptimized /> : <span className="text-green-700 font-bold text-4xl">{p.businessName.charAt(0)}</span>}
           </div>
         )}
-        <p className="font-bold text-gray-900 leading-snug">{p.businessName}</p>
+      </Link>
+      <div className="p-5 flex flex-col flex-1">
+        {chips.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 mb-2">
+            {chips.map((c) => <span key={c} className="text-[11px] font-bold tracking-wide bg-green-50 text-green-800 border border-green-100 rounded-full px-2 py-0.5">{c}</span>)}
+          </div>
+        )}
+        <Link href={`/partners/${p.slug}`} className="font-bold text-gray-900 leading-snug hover:underline">{p.businessName}</Link>
+        {p.address && <p className="text-xs text-gray-500 mt-1">{p.address}</p>}
+        <p className="text-sm text-gray-600 leading-relaxed flex-1 mt-2">{p.description}</p>
+        {p.currentOffer && <p className="text-sm font-semibold text-green-800 mt-2">{p.currentOffer}</p>}
+        <div className="flex gap-2 mt-4">
+          <Link href={`/partners/${p.slug}`} className="px-4 py-2 bg-green-700 text-white rounded-lg font-semibold text-sm hover:bg-green-800">View Listing</Link>
+          {p.ctaUrl && <a href={p.ctaUrl} target="_blank" rel="noopener noreferrer" className="px-4 py-2 border border-gray-200 rounded-lg font-semibold text-sm text-gray-700 hover:bg-gray-50">{p.ctaLabel || "Visit Website"}</a>}
+        </div>
       </div>
-      <p className="text-sm text-gray-600 leading-relaxed flex-1">{p.description}</p>
-      {p.ctaUrl && (
-        <a
-          href={p.ctaUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-block mt-4 self-start px-4 py-2 bg-green-700 text-white rounded-lg font-semibold text-sm hover:bg-green-800"
-        >
-          {p.ctaLabel || "Visit Website"}
-        </a>
-      )}
     </div>
   );
 }
@@ -75,7 +70,7 @@ function PartnerCard({ p, premium = false }: { p: {
 export default async function PartnersPage({
   searchParams,
 }: {
-  searchParams?: { email?: string | string[] };
+  searchParams?: { email?: string | string[]; q?: string | string[]; category?: string | string[] };
 }) {
   const ws = await getWorkspace();
 
@@ -110,79 +105,36 @@ export default async function PartnersPage({
     }
   }
 
-  const rows = await prisma.spotlightListing.findMany({
-    where: { status: { in: ["approved", "active"] } },
-    select: {
-      id: true,
-      businessName: true,
-      logoUrl: true,
-      description: true,
-      ctaLabel: true,
-      ctaUrl: true,
-      category: true,
-      createdAt: true,
-      sponsor: {
-        select: { businessName: true, logoUrl: true, description: true, website: true, category: true },
-      },
-    },
-    orderBy: { createdAt: "desc" },
+  const q = typeof searchParams?.q === "string" ? searchParams.q.trim().toLowerCase() : "";
+  const categoryFilter = typeof searchParams?.category === "string" ? searchParams.category : "";
+  const { partners: allPartners } = await getPartnerDirectory();
+  const partners = allPartners.filter((p) => {
+    if (categoryFilter && p.category !== categoryFilter) return false;
+    if (!q) return true;
+    const hay = `${p.businessName} ${p.description || ""} ${p.address || ""} ${p.offerings || ""} ${p.currentOffer || ""}`.toLowerCase();
+    return hay.indexOf(q) >= 0;
   });
-
-  // Premium Directory placements: live subscriptions (active + past_due)
-  // pin their listings at the top of the page, in first-come order.
   const premiumRows = await prisma.premiumDirectorySubscription.findMany({
     where: { status: { in: [...PREMIUM_SHOWING_STATUSES] } },
-    orderBy: { startedAt: "asc" }, // first-come order, no rotation
+    orderBy: { startedAt: "asc" },
     select: { spotlightId: true, startedAt: true },
   });
   const premiumStartedAt = new Map(premiumRows.map((r) => [r.spotlightId, r.startedAt]));
-
-  // Read the business fields off the profile, falling back to the
-  // listing snapshot where the profile field is still empty.
-  const mapped = rows.map(({ sponsor, ...r }) => ({
-    ...r,
-    businessName: sponsor.businessName,
-    logoUrl: sponsor.logoUrl ?? r.logoUrl,
-    description: sponsor.description ?? r.description,
-    ctaUrl: sponsor.website ?? r.ctaUrl,
-    category: sponsor.category ?? r.category,
-  }));
-
-  // One card per business: rows arrive newest first, so the first row seen
-  // for a normalized business name is the one that renders.
-  const seen = new Set<string>();
-  const partners = mapped.filter((r) => {
-    const key = r.businessName.trim().toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
+  const starredRows = await prisma.starredBoardSubscription.findMany({
+    where: { status: { in: [...STARRED_LIVE_STATUSES] } },
+    select: { spotlightId: true },
   });
-  partners.sort((a, b) => a.businessName.localeCompare(b.businessName));
-
-  // Premium partners render first, in startedAt (first-come) order, and
-  // are excluded from their category sections below: one card per business.
-  const premiumPartners = partners
-    .filter((p) => premiumStartedAt.has(p.id))
-    .sort((a, b) => {
-      const aAt = premiumStartedAt.get(a.id)?.getTime() ?? 0;
-      const bAt = premiumStartedAt.get(b.id)?.getTime() ?? 0;
-      return aAt - bAt;
-    });
+  const starredIds = new Set(starredRows.map((r) => r.spotlightId));
+  const premiumPartners = partners.filter((p) => premiumStartedAt.has(p.id)).sort((a, b) => (premiumStartedAt.get(a.id)?.getTime() ?? 0) - (premiumStartedAt.get(b.id)?.getTime() ?? 0));
   const premiumIds = new Set(premiumPartners.map((p) => p.id));
   const regularPartners = partners.filter((p) => !premiumIds.has(p.id));
-
-  // Group into directory sections in the fixed category order. Anything
-  // uncategorized (or carrying an unrecognized slug) lands in the trailing
-  // section so no live listing is ever hidden.
   const sections: { slug: string; label: string; items: typeof partners }[] = [];
   for (const cat of PARTNER_CATEGORIES) {
     const items = regularPartners.filter((p) => p.category === cat.slug);
     if (items.length > 0) sections.push({ slug: cat.slug, label: cat.label, items });
   }
   const uncategorized = regularPartners.filter((p) => !isPartnerCategory(p.category));
-  if (uncategorized.length > 0) {
-    sections.push({ slug: "more", label: "More Community Partners", items: uncategorized });
-  }
+  if (uncategorized.length > 0) sections.push({ slug: "more", label: "More Community Partners", items: uncategorized });
 
   return (
     <div className="min-h-screen bg-white">
@@ -202,9 +154,17 @@ export default async function PartnersPage({
           </p>
         </div>
 
-        {partners.length === 0 ? (
+        <form method="get" className="flex flex-col sm:flex-row gap-2 max-w-2xl mx-auto mb-8">
+            <input name="q" defaultValue={q} placeholder="Search businesses, services, offers..." className="flex-1 px-4 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+            <select name="category" defaultValue={categoryFilter} className="px-3 py-2.5 border border-gray-200 rounded-lg text-sm bg-white">
+              <option value="">All categories</option>
+              {PARTNER_CATEGORIES.map((c) => <option key={c.slug} value={c.slug}>{c.label}</option>)}
+            </select>
+            <button className="px-5 py-2.5 bg-green-700 text-white rounded-lg font-semibold text-sm hover:bg-green-800">Search</button>
+          </form>
+          {partners.length === 0 ? (
           <div className="text-center py-12 border border-dashed border-gray-200 rounded-2xl max-w-2xl mx-auto">
-            <p className="text-gray-500 text-sm mb-1">Our first Community Partners are on their way.</p>
+            <p className="text-gray-500 text-sm mb-1">No partners match that search yet.</p>
             <p className="text-gray-400 text-sm">Check back soon, or be the first one listed below.</p>
           </div>
         ) : (
@@ -238,7 +198,7 @@ export default async function PartnersPage({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {premiumPartners.map((p) => (
-                    <PartnerCard key={p.id} p={p} premium />
+                    <PartnerCard key={p.id} p={p} premium starred={starredIds.has(p.id)} />
                   ))}
                 </div>
               </section>
@@ -261,7 +221,7 @@ export default async function PartnersPage({
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                   {s.items.map((p) => (
-                    <PartnerCard key={p.id} p={p} />
+                    <PartnerCard key={p.id} p={p} starred={starredIds.has(p.id)} />
                   ))}
                 </div>
               </section>
