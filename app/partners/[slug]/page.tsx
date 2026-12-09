@@ -60,11 +60,13 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
         {params.slug === SAMPLE_LISTING_SLUG && (
           <div className="mt-4 border border-amber-200 bg-amber-50 rounded-2xl px-5 py-4">
             <p className="text-xs font-bold uppercase tracking-widest text-amber-700 mb-1">Sample Listing</p>
-            <p className="text-sm text-gray-700">This is a demo profile showing everything your business can add to its free listing: photos, about, offerings, hours, badges, and a current offer. Add yours from your sponsor portal.</p>
+            <p className="text-sm text-gray-700">A demo of everything your free listing can include. Add yours in your sponsor portal.</p>
           </div>
         )}
         {(p.coverUrl || p.gallery[0]) && (
-          <Image src={p.coverUrl || p.gallery[0]} alt={p.businessName} width={1200} height={540} className="w-full h-64 sm:h-80 object-cover rounded-2xl mt-4" unoptimized />
+          <div className="mt-4 aspect-[16/9] sm:aspect-[21/9] w-full overflow-hidden rounded-2xl bg-gray-100">
+            <Image src={p.coverUrl || p.gallery[0]} alt={p.businessName} width={1600} height={686} className="block h-full w-full object-cover" unoptimized />
+          </div>
         )}
         <div className="flex items-start gap-4 mt-6">
           {p.logoUrl && <Image src={p.logoUrl} alt={p.businessName} width={96} height={96} className="w-20 h-20 object-contain rounded-xl border border-gray-100 shrink-0" unoptimized />}
@@ -81,7 +83,7 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
         </div>
 
         {p.currentOffer && (
-          <div className="mt-6 border border-green-100 bg-green-50 rounded-2xl px-5 py-4">
+          <div className="mt-6 inline-block max-w-xl border border-green-100 bg-green-50 rounded-2xl px-5 py-4">
             <p className="text-xs font-bold uppercase tracking-widest text-green-700 mb-1">Current Offer</p>
             <p className="font-semibold text-gray-900">{p.currentOffer}</p>
           </div>
@@ -108,7 +110,11 @@ export default async function PartnerListingPage({ params }: { params: { slug: s
             <section>
               <h2 className="text-lg font-bold text-gray-900 mb-3 pb-2 border-b border-gray-100">Gallery</h2>
               <div className="grid grid-cols-2 gap-3">
-                {p.gallery.map((src) => <Image key={src} src={src} alt={p.businessName} width={400} height={300} className="w-full h-40 object-cover rounded-xl" unoptimized />)}
+                {p.gallery.map((src) => (
+                  <div key={src} className="aspect-[4/3] w-full overflow-hidden rounded-xl bg-gray-100">
+                    <Image src={src} alt={p.businessName} width={800} height={600} className="block h-full w-full object-cover" unoptimized />
+                  </div>
+                ))}
               </div>
             </section>
           )}

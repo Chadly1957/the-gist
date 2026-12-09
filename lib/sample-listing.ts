@@ -17,8 +17,8 @@ export const SAMPLE_LISTING: PartnerListing = {
   createdAt: new Date("2026-12-09T00:00:00Z"),
   approvedAt: new Date("2026-12-09T00:00:00Z"),
   slug: SAMPLE_LISTING_SLUG,
-  coverUrl: "/hero-decatur.jpg",
-  gallery: ["/hero-decatur.jpg", "/join-hero-decatur.png", "/join-hero.png", "/hero-effingham.png"],
+  coverUrl: "/sample-listing/cover.jpg",
+  gallery: ["/sample-listing/bread.jpg", "/sample-listing/coffee.jpg", "/sample-listing/cakes.jpg", "/sample-listing/cover.jpg"],
   aboutLong: [
     "Prairie Street Bakery & Cafe is a family-run bakery serving Decatur, Mt. Zion, Forsyth, and Maroa. We bake everything in-house each morning, from sourdough loaves and cinnamon rolls to custom cakes for birthdays, weddings, and office gatherings.",
     "Stop in for coffee and a pastry, order ahead for pickup, or let us cater your next event. This sample listing shows everything a business can add to its free Community Partner profile: photos, hours, offerings, badges, and a current offer.",

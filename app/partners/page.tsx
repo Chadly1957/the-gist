@@ -41,9 +41,9 @@ function PartnerCard({ p, premium = false, starred = false }: { p: any; premium?
     <div className={`border rounded-2xl overflow-hidden flex flex-col ${premium ? "border-[#f59e0b]" : "border-gray-200"}`}>
       <Link href={`/partners/${p.slug}`} className="block">
         {photo ? (
-          <Image src={photo} alt={p.businessName} width={640} height={360} className="w-full h-40 object-cover" unoptimized />
+          <div className="aspect-[16/9] w-full overflow-hidden bg-gray-100"><Image src={photo} alt={p.businessName} width={800} height={450} className="block h-full w-full object-cover" unoptimized /></div>
         ) : (
-          <div className="w-full h-40 bg-green-50 flex items-center justify-center">
+          <div className="aspect-[16/9] w-full bg-green-50 flex items-center justify-center">
             {p.logoUrl ? <Image src={p.logoUrl} alt={p.businessName} width={120} height={120} className="max-h-24 w-auto object-contain" unoptimized /> : <span className="text-green-700 font-bold text-4xl">{p.businessName.charAt(0)}</span>}
           </div>
         )}
