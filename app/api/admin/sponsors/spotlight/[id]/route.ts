@@ -3,7 +3,10 @@ import { prisma } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
 import { isPartnerCategory } from "@/lib/partner-categories";
 
+import { richProfileData } from "@/lib/canonical-profile";
+
 export const dynamic = "force-dynamic";
+
 
 export async function PATCH(req: NextRequest, { params }: { params: { id: string } }) {
   const session = await getAdminSession();
@@ -41,8 +44,16 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   if (description !== undefined) profileData.description = description;
   if (ctaUrl !== undefined) profileData.website = ctaUrl;
   if (category !== undefined) profileData.category = isPartnerCategory(category) ? category : null;
+  const rich = richProfileData(body);
+  if (rich.error) return NextResponse.json({ error: rich.error }, { status: 400 });
+  Object.assign(profileData, rich.data);
   if (Object.keys(profileData).length > 0) {
-    await prisma.sponsorProfile.update({ where: { id: listing.sponsorId }, data: profileData });
+    try {
+      await prisma.sponsorProfile.update({ where: { id: listing.sponsorId }, data: profileData });
+    } catch (e: any) {
+      if (e && e.code === "P2002") return NextResponse.json({ error: "That listing URL is already taken." }, { status: 409 });
+      throw e;
+    }
   }
 
   const updated = await prisma.spotlightListing.update({

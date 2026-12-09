@@ -5,6 +5,7 @@ import Link from "@/components/workspace/WorkspaceLink";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import { workspaceFetch } from "@/lib/workspace-client";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
+import { DIRECTORY_BADGES, slugifyBusiness } from "@/lib/directory-profile";
 
 // Sponsorship landing page (October 2026 freemium restructure). Leads with
 // the free Business Directory listing: the signup form sits in the hero.
@@ -115,8 +116,18 @@ export default function SponsorshipLanding() {
   const [heroError, setHeroError] = useState("");
   const [heroDone, setHeroDone] = useState(false);
   const [heroLogoFile, setHeroLogoFile] = useState<File | null>(null);
+  const [heroCoverFile, setHeroCoverFile] = useState<File | null>(null);
+  const [heroGalleryFiles, setHeroGalleryFiles] = useState<File[]>([]);
+  const heroCoverRef = useRef<HTMLInputElement>(null);
+  const heroGalleryRef = useRef<HTMLInputElement>(null);
   const [heroPortalUrl, setHeroPortalUrl] = useState("");
   const heroLogoRef = useRef<HTMLInputElement>(null);
+  // Magic auto-fill: rich directory fields pulled from the business's
+  // website, carried through signup onto the canonical listing record.
+  const [heroRich, setHeroRich] = useState<Record<string, string>>({});
+  const [heroFillBusy, setHeroFillBusy] = useState(false);
+  const [heroFillNote, setHeroFillNote] = useState("");
+  const [heroMoreOpen, setHeroMoreOpen] = useState(false);
 
   // Starred Community Board add-on, shown right after the free signup
   // (before the success panel) while the listing is fresh. Null once
@@ -148,7 +159,7 @@ export default function SponsorshipLanding() {
   // a sponsor profile in this city) get their portal link emailed instead
   // of a signup form, so nurture emails linking here never create
   // duplicate profiles. New emails fall through to the free form below.
-  const [gate, setGate] = useState<"email" | "found" | "new">("email");
+  const [gate, setGate] = useState<"email" | "found" | "website" | "new">("email");
   const [gateEmail, setGateEmail] = useState("");
   const [gateBusy, setGateBusy] = useState(false);
   const [gateError, setGateError] = useState("");
@@ -173,7 +184,7 @@ export default function SponsorshipLanding() {
         setGate("found");
       } else {
         setHero((h) => ({ ...h, email: gateEmail }));
-        setGate("new");
+        setGate("website");
       }
     } catch (err) {
       setGateError(err instanceof Error ? err.message : "Something went wrong.");
@@ -235,6 +246,50 @@ export default function SponsorshipLanding() {
     return `${MARKET_DOMAIN[market]}/sponsor/apply`;
   }
 
+  // Website step: Next runs auto-fill automatically, then the
+  // remaining fields appear pre-filled. Failure never blocks signup:
+  // blank fields plus a gentle note.
+  async function submitWebsiteStep(e: React.FormEvent) {
+    e.preventDefault();
+    if (!hero.website.trim()) { setGate("new"); return; }
+    setHeroFillBusy(true); setHeroFillNote("");
+    try {
+      const res = await workspaceFetch("/api/sponsor/listing-autofill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ website: hero.website }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Auto-fill could not read that website.");
+      const f = data.fields || {};
+      setHero((h) => ({
+        ...h,
+        businessName: h.businessName || f.businessName || "",
+        description: h.description || f.description || "",
+        category: h.category || f.category || "",
+      }));
+      const rich: Record<string, string> = {};
+      for (const k of ["aboutLong","offerings","hours","address","publicPhone","facebookUrl","instagramUrl","badges","currentOffer","coverUrl","logoUrl"]) {
+        if (typeof f[k] === "string" && f[k]) rich[k] = f[k];
+      }
+      if (f.businessName) rich.slug = slugifyBusiness(f.businessName);
+      setHeroRich(rich);
+      if (["aboutLong","offerings","hours","address","publicPhone","badges","currentOffer"].some((k) => rich[k])) setHeroMoreOpen(true);
+      setHeroFillNote((data.aiUsed
+        ? "AI-polished from your website. "
+        : "Filled from your website. ") +
+        (rich.logoUrl
+          ? `Logo found from your ${f.logoSource === "facebook" ? "Facebook profile picture" : "website"}. `
+          : "") +
+        "Check it over, tweak anything, then claim your listing.");
+    } catch (_err) {
+      setHeroFillNote("We couldn't read that website, no problem. Fill in the details below and you're set.");
+    } finally {
+      setHeroFillBusy(false);
+      setGate("new");
+    }
+  }
+
   async function submitHero(e: React.FormEvent) {
     e.preventDefault();
     setHeroBusy(true);
@@ -243,7 +298,7 @@ export default function SponsorshipLanding() {
       const res = await workspaceFetch("/api/sponsor/community", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ ...hero }),
+        body: JSON.stringify({ ...hero, ...heroRich, slug: heroRich.slug || (hero.businessName ? slugifyBusiness(hero.businessName) : undefined) }),
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Could not create your listing.");
@@ -274,6 +329,48 @@ export default function SponsorshipLanding() {
           }
         } catch {
           /* listing is live either way; logo can be added from the portal */
+        }
+      }
+      // Optional directory pictures chosen in the review step: upload
+      // with the new token and attach to the canonical profile. A
+      // failed upload never fails signup; portal editing stays open.
+      if (heroCoverFile || heroGalleryFiles.length) {
+        try {
+          const uploadOne = async (file: File): Promise<string> => {
+            const fd = new FormData();
+            fd.append("file", file);
+            fd.append("token", data.token);
+            const r = await workspaceFetch("/api/sponsor/upload", { method: "POST", body: fd });
+            const d = await r.json().catch(() => ({}));
+            return r.ok && d.url ? String(d.url) : "";
+          };
+          const patch: Record<string, string> = {};
+          if (heroCoverFile) {
+            const url = await uploadOne(heroCoverFile);
+            if (url) patch.coverUrl = url;
+          }
+          const galleryUrls: string[] = [];
+          for (const f of heroGalleryFiles.slice(0, 8)) {
+            const url = await uploadOne(f);
+            if (url) galleryUrls.push(url);
+          }
+          if (galleryUrls.length) patch.gallery = galleryUrls.join("\n");
+          if (Object.keys(patch).length) {
+            await workspaceFetch("/api/sponsor/spotlight", {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                token: data.token,
+                id: data.listingId,
+                businessName: hero.businessName,
+                description: hero.description,
+                ctaUrl: hero.website,
+                ...patch,
+              }),
+            });
+          }
+        } catch {
+          /* listing is live either way; pictures can be added from the portal */
         }
       }
       if (data.portalUrl) setHeroPortalUrl(data.portalUrl);
@@ -523,6 +620,22 @@ export default function SponsorshipLanding() {
                   Use a different email
                 </button>
               </div>
+            ) : gate === "website" ? (
+              <>
+                <h2 className="text-lg font-extrabold mb-1">What&apos;s your business website?</h2>
+                <p className="text-[13px] mb-4" style={{ color: MUTED }}>
+                  We&apos;ll pull your details, hours, and logo from it so your listing is mostly done for you.
+                </p>
+                <form onSubmit={submitWebsiteStep} className="space-y-3">
+                  <input placeholder="yourbusiness.com" value={hero.website} onChange={(e) => setHero({ ...hero, website: e.target.value })} className={inputCls} style={inputStyle} />
+                  <button type="submit" disabled={heroFillBusy} className="w-full py-3 rounded-xl text-white font-semibold text-sm disabled:opacity-50 hover:opacity-90" style={{ background: PINE }}>
+                    {heroFillBusy ? "Reading your website…" : "Next"}
+                  </button>
+                  <button type="button" disabled={heroFillBusy} onClick={() => setGate("new")} className="w-full text-sm font-semibold hover:underline disabled:opacity-50" style={{ color: PINE_DARK }}>
+                    I don&apos;t have a website
+                  </button>
+                </form>
+              </>
             ) : (
               <>
                 <h2 className="text-lg font-extrabold mb-1">Claim your free listing</h2>
@@ -544,6 +657,11 @@ export default function SponsorshipLanding() {
                       <option key={c.slug} value={c.slug}>{c.label}</option>
                     ))}
                   </select>
+                  <div className="grid sm:grid-cols-2 gap-3">
+                    <input placeholder="Facebook page (optional)" value={heroRich.facebookUrl || ""} onChange={(e) => setHeroRich((r) => ({ ...r, facebookUrl: e.target.value }))} className={inputCls} style={inputStyle} />
+                    <input placeholder="Instagram (optional)" value={heroRich.instagramUrl || ""} onChange={(e) => setHeroRich((r) => ({ ...r, instagramUrl: e.target.value }))} className={inputCls} style={inputStyle} />
+                  </div>
+                  {heroFillNote && <p className="text-xs" style={{ color: MUTED }}>{heroFillNote}</p>}
                   <div>
                     <textarea required rows={2} maxLength={300} placeholder="One or two sentences about your business *" value={hero.description} onChange={(e) => setHero({ ...hero, description: e.target.value })} className={`${inputCls} resize-none`} style={inputStyle} />
                     <p className="text-[11px] text-right" style={{ color: MUTED }}>{hero.description.length}/300</p>
@@ -558,12 +676,107 @@ export default function SponsorshipLanding() {
                         <button type="button" onClick={() => { setHeroLogoFile(null); if (heroLogoRef.current) heroLogoRef.current.value = ""; }}
                           className="text-xs hover:underline" style={{ color: MUTED }}>Remove</button>
                       </div>
+                    ) : heroRich.logoUrl ? (
+                      <div className="flex items-center gap-3 border rounded-xl p-3" style={{ borderColor: BORDER }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={heroRich.logoUrl} alt="Logo found for your business" className="h-12 w-12 object-contain rounded-lg bg-gray-50 border border-gray-100" />
+                        <span className="text-sm flex-1" style={{ color: INK }}>Logo found. Looks right?</span>
+                        <button type="button" onClick={() => heroLogoRef.current?.click()}
+                          className="text-xs font-semibold hover:underline" style={{ color: PINE_DARK }}>Use a different logo</button>
+                      </div>
                     ) : (
                       <button type="button" onClick={() => heroLogoRef.current?.click()}
                         className="w-full border-2 border-dashed rounded-xl py-4 text-sm transition-colors hover:opacity-80"
                         style={{ borderColor: BORDER, color: MUTED }}>
                         Upload your logo (PNG or JPG, under 5MB)
                       </button>
+                    )}
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Pictures for your directory page <span className="font-normal">(optional, add more anytime in your portal)</span></label>
+                    <input ref={heroCoverRef} type="file" accept="image/png,image/jpeg" className="hidden"
+                      onChange={(e) => setHeroCoverFile(e.target.files?.[0] ?? null)} />
+                    <input ref={heroGalleryRef} type="file" accept="image/png,image/jpeg" multiple className="hidden"
+                      onChange={(e) => setHeroGalleryFiles(Array.from(e.target.files || []).slice(0, 8))} />
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <button type="button" onClick={() => heroCoverRef.current?.click()}
+                        className="border-2 border-dashed rounded-xl py-3 px-3 text-sm transition-colors hover:opacity-80 truncate"
+                        style={{ borderColor: BORDER, color: MUTED }}>
+                        {heroCoverFile ? `Cover: ${heroCoverFile.name}` : heroRich.coverUrl ? "Cover photo found, tap to replace" : "Upload a cover photo"}
+                      </button>
+                      <button type="button" onClick={() => heroGalleryRef.current?.click()}
+                        className="border-2 border-dashed rounded-xl py-3 px-3 text-sm transition-colors hover:opacity-80 truncate"
+                        style={{ borderColor: BORDER, color: MUTED }}>
+                        {heroGalleryFiles.length ? `${heroGalleryFiles.length} gallery photo${heroGalleryFiles.length === 1 ? "" : "s"} chosen` : "Upload gallery photos (up to 8)"}
+                      </button>
+                    </div>
+                    {heroRich.coverUrl && !heroCoverFile && (
+                      <div className="flex items-center gap-3 border rounded-xl p-3 mt-3" style={{ borderColor: BORDER }}>
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img src={heroRich.coverUrl} alt="Cover photo found for your business" className="h-12 w-20 object-cover rounded-lg bg-gray-50 border border-gray-100" />
+                        <span className="text-sm flex-1" style={{ color: INK }}>Cover photo found from your website.</span>
+                        <button type="button" onClick={() => setHeroRich((r) => { const next = { ...r }; delete next.coverUrl; return next; })}
+                          className="text-xs hover:underline" style={{ color: MUTED }}>Remove</button>
+                      </div>
+                    )}
+                  </div>
+                  <div className="border rounded-xl" style={{ borderColor: BORDER }}>
+                    <button type="button" onClick={() => setHeroMoreOpen((v) => !v)} className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-semibold" style={{ color: INK }}>
+                      <span>More details <span className="font-normal" style={{ color: MUTED }}>(optional, makes your page look like the sample listing)</span></span>
+                      <span style={{ color: MUTED }}>{heroMoreOpen ? "−" : "+"}</span>
+                    </button>
+                    {heroMoreOpen && (
+                      <div className="px-3 pb-3 space-y-3">
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>About your business <span className="font-normal">(long version for your directory page)</span></label>
+                          <textarea rows={4} maxLength={4000} placeholder="Tell your story. This is the main text on your directory page." value={heroRich.aboutLong || ""} onChange={(e) => setHeroRich((r) => ({ ...r, aboutLong: e.target.value }))} className={`${inputCls} resize-none`} style={inputStyle} />
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Offerings <span className="font-normal">(one per line)</span></label>
+                            <textarea rows={4} placeholder={"Fresh bread\nCustom cakes\nCatering"} value={heroRich.offerings || ""} onChange={(e) => setHeroRich((r) => ({ ...r, offerings: e.target.value }))} className={`${inputCls} resize-none`} style={inputStyle} />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Hours <span className="font-normal">(one per line)</span></label>
+                            <textarea rows={4} placeholder={"Monday: 9 AM - 5 PM"} value={heroRich.hours || ""} onChange={(e) => setHeroRich((r) => ({ ...r, hours: e.target.value }))} className={`${inputCls} resize-none`} style={inputStyle} />
+                          </div>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Address</label>
+                            <input placeholder="123 Main St, Decatur, IL" value={heroRich.address || ""} onChange={(e) => setHeroRich((r) => ({ ...r, address: e.target.value }))} className={inputCls} style={inputStyle} />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Public phone</label>
+                            <input placeholder="Shown on your listing" value={heroRich.publicPhone || ""} onChange={(e) => setHeroRich((r) => ({ ...r, publicPhone: e.target.value }))} className={inputCls} style={inputStyle} />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Current offer</label>
+                          <input placeholder="e.g. Free estimates this month" value={heroRich.currentOffer || ""} onChange={(e) => setHeroRich((r) => ({ ...r, currentOffer: e.target.value }))} className={inputCls} style={inputStyle} />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Listing web address</label>
+                          <div className="flex items-center gap-1 text-sm" style={{ color: MUTED }}>
+                            <span className="shrink-0">/partners/</span>
+                            <input placeholder="your-business-name" value={heroRich.slug !== undefined ? heroRich.slug : (hero.businessName ? slugifyBusiness(hero.businessName) : "")} onChange={(e) => setHeroRich((r) => ({ ...r, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))} className={inputCls} style={inputStyle} />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-2" style={{ color: MUTED }}>Badges</label>
+                          <div className="flex flex-wrap gap-3">
+                            {DIRECTORY_BADGES.map((b) => {
+                              const active = (heroRich.badges || "").split(",").indexOf(b.slug) >= 0;
+                              return (
+                                <label key={b.slug} className="flex items-center gap-1.5 text-sm cursor-pointer" style={{ color: INK }}>
+                                  <input type="checkbox" checked={active} style={{ accentColor: PINE }} onChange={() => setHeroRich((r) => { const cur = (r.badges || "").split(",").filter(Boolean); const next = active ? cur.filter((x) => x !== b.slug) : cur.concat([b.slug]); return { ...r, badges: next.join(",") }; })} />
+                                  {b.label}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
                     )}
                   </div>
                   <label className="flex items-start gap-2.5 rounded-xl p-1 cursor-pointer">

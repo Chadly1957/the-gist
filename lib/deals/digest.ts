@@ -43,6 +43,7 @@ export async function getPublishedDigestData(workspaceId: string): Promise<Diges
     orderBy: { displayName: "asc" },
     // sponsorId needed to merge in unexpired sponsor deals below
     include: {
+      sponsor: { select: { businessName: true, logoUrl: true } },
       dealWeeks: {
         where: { workspaceId, status: "published" },
         orderBy: { weekStart: "desc" },
@@ -95,15 +96,16 @@ export async function getPublishedDigestData(workspaceId: string): Promise<Diges
       }
     }
     if (!deals.length) continue;
-    out.push({ displayName: r.displayName, logoUrl: r.logoUrl, deals });
+    out.push({ displayName: r.sponsor?.businessName ?? r.displayName, logoUrl: r.sponsor?.logoUrl ?? r.logoUrl, deals });
     for (const d of deals) if (d.isTopPick) topPicks.push(d);
   }
   const coupons = await basePrisma.coupon.findMany({
     where: { workspaceId, active: true },
     orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
-    select: { businessName: true, title: true, description: true, terms: true },
+    select: { businessName: true, title: true, description: true, terms: true, sponsor: { select: { businessName: true } } },
   });
-  return { topPicks: topPicks.slice(0, 10), retailers: out, coupons, weekLabel };
+  const canonicalCoupons = coupons.map((c) => ({ businessName: c.sponsor?.businessName ?? c.businessName, title: c.title, description: c.description, terms: c.terms }));
+  return { topPicks: topPicks.slice(0, 10), retailers: out, coupons: canonicalCoupons, weekLabel };
 }
 
 function dealRow(d: DigestDeal): string {
