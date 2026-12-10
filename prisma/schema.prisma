@@ -268,6 +268,12 @@ model SponsorProfile {
   contactName   String
   email         String
   phone         String?
+  // Private personal cell for texting updates (2026-12-10): never shown
+  // publicly and distinct from publicPhone (the directory listing phone
+  // below). textingOptInAt is the consent timestamp, set only when the
+  // business explicitly checked the texting opt-in box.
+  personalCell  String?
+  textingOptInAt DateTime?
   website       String?
   logoUrl       String?
   // Single source of truth for the business's public info (unified

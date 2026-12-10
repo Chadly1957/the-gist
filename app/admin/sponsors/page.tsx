@@ -56,6 +56,8 @@ interface Profile {
   contactName: string;
   email: string;
   phone: string | null;
+  personalCell: string | null;
+  textingOptInAt: string | null;
   website: string | null;
   active: boolean;
   notes: string | null;
@@ -1750,6 +1752,14 @@ function AdminSponsorsContent() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-gray-800">{p.businessName}</p>
                     <p className="text-xs text-gray-500">{p.contactName} · {p.email}{p.phone ? ` · ${p.phone}` : ""}</p>
+                    {p.personalCell && (
+                      <p className="text-xs text-gray-500">
+                        Personal cell: {p.personalCell}
+                        {p.textingOptInAt
+                          ? ` · texting opted in ${new Date(p.textingOptInAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
+                          : " · no texting opt-in"}
+                      </p>
+                    )}
                     {p.website && <WorkspaceAnchor href={p.website} target="_blank" rel="noopener noreferrer" className="text-xs text-green-700 hover:underline">{p.website}</WorkspaceAnchor>}
                     <div className="flex items-center gap-2 mt-1.5 min-w-0">
                       <span className="text-[11px] text-gray-400 shrink-0">Join page:</span>

@@ -3,11 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { normalizeUrl } from "@/lib/url";
 import { sendSponsorPortalEmail } from "@/lib/sponsor-email";
+import { personalCellData } from "@/lib/personal-cell";
 
 export const dynamic = "force-dynamic";
 
 export async function POST(req: NextRequest) {
-  const { businessName, contactName, email, phone, website } = await req.json();
+  const body = await req.json();
+  const { businessName, contactName, email, phone, website } = body;
 
   if (!businessName || !contactName || !email || !email.includes("@")) {
     return NextResponse.json({ error: "Business name, contact name, and valid email are required." }, { status: 400 });
@@ -23,7 +25,12 @@ export async function POST(req: NextRequest) {
     },
     orderBy: { createdAt: "asc" },
   });
+  const cell = personalCellData(body, existing, { preserveBlank: true });
+  if (cell.error) return NextResponse.json({ error: cell.error }, { status: 400 });
   if (existing) {
+    if (cell.data && Object.keys(cell.data).length > 0) {
+      await prisma.sponsorProfile.update({ where: { id: existing.id }, data: cell.data });
+    }
     const appUrl = await getWorkspaceUrl();
     const portalUrl = `${appUrl}/sponsor/portal?token=${existing.magicToken}`;
     await sendSponsorPortalEmail(normalized, existing.contactName, portalUrl);
@@ -39,6 +46,7 @@ export async function POST(req: NextRequest) {
       contactName: contactName.trim(),
       email: normalized,
       phone: phone?.trim() || null,
+      ...cell.data,
       website: website ? normalizeUrl(website) : null,
     },
   });

@@ -111,7 +111,7 @@ export default function SponsorshipLanding() {
   // Logo upload lives inline here (same as the old community form): the
   // single signup flow, so nobody has to fill everything out a second
   // time just to add a logo.
-  const [hero, setHero] = useState({ businessName: "", contactName: "", email: "", website: "", category: "", description: "", subscribeNewsletter: false });
+  const [hero, setHero] = useState({ businessName: "", contactName: "", email: "", website: "", category: "", description: "", subscribeNewsletter: false, personalCell: "", textingOptIn: false });
   const [heroBusy, setHeroBusy] = useState(false);
   const [heroError, setHeroError] = useState("");
   const [heroDone, setHeroDone] = useState(false);
@@ -194,7 +194,7 @@ export default function SponsorshipLanding() {
   }
 
   // Bottom lead form.
-  const [lead, setLead] = useState({ businessName: "", contactName: "", email: "", goal: "" });
+  const [lead, setLead] = useState({ businessName: "", contactName: "", email: "", goal: "", personalCell: "", textingOptIn: false });
   const [leadBusy, setLeadBusy] = useState(false);
   const [leadError, setLeadError] = useState("");
   const [leadDone, setLeadDone] = useState<Interest | null>(null);
@@ -779,6 +779,20 @@ export default function SponsorshipLanding() {
                       </div>
                     )}
                   </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Personal cell for text updates <span className="font-normal">(optional, private)</span></label>
+                    <input type="tel" autoComplete="tel" placeholder="(217) 555-0123" value={hero.personalCell} onChange={(e) => setHero({ ...hero, personalCell: e.target.value })} className={inputCls} style={inputStyle} />
+                    <p className="text-[11px] mt-1" style={{ color: MUTED }}>Never shown on your listing. This is separate from your public phone.</p>
+                    <label className="flex items-start gap-2.5 rounded-xl p-1 mt-1 cursor-pointer">
+                      <input type="checkbox" checked={hero.textingOptIn} onChange={(e) => setHero({ ...hero, textingOptIn: e.target.checked })}
+                        className="mt-0.5 h-4 w-4" style={{ accentColor: PINE }} />
+                      <span className="text-sm" style={{ color: INK }}>
+                        <span className="font-semibold">Yes, text me updates about my listing</span>
+                        <br />
+                        <span className="text-xs" style={{ color: MUTED }}>Optional. Leave this unchecked and we won&apos;t text you.</span>
+                      </span>
+                    </label>
+                  </div>
                   <label className="flex items-start gap-2.5 rounded-xl p-1 cursor-pointer">
                     <input type="checkbox" checked={hero.subscribeNewsletter} onChange={(e) => setHero({ ...hero, subscribeNewsletter: e.target.checked })}
                       className="mt-0.5 h-4 w-4" style={{ accentColor: PINE }} />
@@ -1358,6 +1372,20 @@ export default function SponsorshipLanding() {
                   <div>
                     <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>What would you like people to know? <span className="font-normal">(optional)</span></label>
                     <textarea rows={3} placeholder="Tell us about your business, event, offer or marketing goal." value={lead.goal} onChange={(e) => setLead({ ...lead, goal: e.target.value })} className={`${inputCls} resize-none`} style={inputStyle} />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Personal cell for text updates <span className="font-normal">(optional, private)</span></label>
+                    <input type="tel" autoComplete="tel" placeholder="(217) 555-0123" value={lead.personalCell} onChange={(e) => setLead({ ...lead, personalCell: e.target.value })} className={inputCls} style={inputStyle} />
+                    <p className="text-[11px] mt-1" style={{ color: MUTED }}>Never shown on your listing. This is separate from your public phone.</p>
+                    <label className="flex items-start gap-2.5 rounded-xl p-1 mt-1 cursor-pointer">
+                      <input type="checkbox" checked={lead.textingOptIn} onChange={(e) => setLead({ ...lead, textingOptIn: e.target.checked })}
+                        className="mt-0.5 h-4 w-4" style={{ accentColor: PINE }} />
+                      <span className="text-sm" style={{ color: INK }}>
+                        <span className="font-semibold">Yes, text me updates about my listing</span>
+                        <br />
+                        <span className="text-xs" style={{ color: MUTED }}>Optional. Leave this unchecked and we won&apos;t text you.</span>
+                      </span>
+                    </label>
                   </div>
                   <p className="text-xs leading-relaxed" style={{ color: MUTED }}>
                     {interest === "free"

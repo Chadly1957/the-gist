@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getWeekBookingStats, shapePortalWeekBooking } from "@/lib/sponsor-week-stats";
 import { STARRED_LIVE_STATUSES, STARRED_MAX_SPOTS } from "@/lib/starred-board";
+import { personalCellData } from "@/lib/personal-cell";
 
 export const dynamic = "force-dynamic";
 
@@ -221,15 +222,27 @@ export async function GET(req: NextRequest) {
 }
 
 export async function PATCH(req: NextRequest) {
-  const { token, businessName, contactName } = await req.json();
+  const body = await req.json();
+  const { token, businessName, contactName } = body;
   if (!token) return NextResponse.json({ error: "Token required." }, { status: 401 });
 
   const profile = await prisma.sponsorProfile.findUnique({ where: { magicToken: token } });
   if (!profile) return NextResponse.json({ error: "Invalid token." }, { status: 404 });
 
-  const data: Record<string, string> = {};
+  const data: {
+    businessName?: string;
+    contactName?: string;
+    personalCell?: string | null;
+    textingOptInAt?: Date | null;
+  } = {};
   if (businessName?.trim()) data.businessName = businessName.trim();
   if (contactName?.trim()) data.contactName = contactName.trim();
+  // Private personal cell + texting consent. No preserveBlank here: in
+  // the portal, clearing the field or unchecking the box is an explicit
+  // edit and must take effect.
+  const cell = personalCellData(body, profile);
+  if (cell.error) return NextResponse.json({ error: cell.error }, { status: 400 });
+  Object.assign(data, cell.data);
 
   if (Object.keys(data).length === 0) {
     return NextResponse.json({ error: "Nothing to update." }, { status: 400 });

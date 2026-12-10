@@ -127,6 +127,8 @@ interface Profile {
   hours: string | null;
   address: string | null;
   publicPhone: string | null;
+  personalCell: string | null;
+  textingOptInAt: string | null;
   facebookUrl: string | null;
   instagramUrl: string | null;
   badges: string | null;
@@ -243,7 +245,7 @@ function PortalContent() {
   const sFileRef = useRef<HTMLInputElement>(null);
 
   // Profile edit form
-  const [pForm, setPForm] = useState({ businessName: "", contactName: "" });
+  const [pForm, setPForm] = useState({ businessName: "", contactName: "", personalCell: "", textingOptIn: false });
   const [pSaving, setPSaving] = useState(false);
   const [pSaved, setPSaved] = useState(false);
   const [pError, setPError] = useState("");
@@ -686,7 +688,7 @@ function PortalContent() {
       });
       const data = await res.json();
       if (res.ok) {
-        setProfile((p) => p ? { ...p, businessName: data.profile.businessName, contactName: data.profile.contactName } : p);
+        setProfile((p) => p ? { ...p, businessName: data.profile.businessName, contactName: data.profile.contactName, personalCell: data.profile.personalCell, textingOptInAt: data.profile.textingOptInAt } : p);
         setPSaved(true);
         setTimeout(() => { setPSaved(false); setView("overview"); }, 1500);
       } else setPError(data.error || "Update failed.");
@@ -929,7 +931,7 @@ function PortalContent() {
                 <p className="text-gray-500 text-sm mt-1">Welcome back, {profile.contactName}.</p>
               </div>
               <button
-                onClick={() => { setPForm({ businessName: profile.businessName, contactName: profile.contactName }); setPError(""); setPSaved(false); setView("profile"); }}
+                onClick={() => { setPForm({ businessName: profile.businessName, contactName: profile.contactName, personalCell: profile.personalCell || "", textingOptIn: !!profile.textingOptInAt }); setPError(""); setPSaved(false); setView("profile"); }}
                 className="flex items-center gap-1 text-xs text-gray-400 hover:text-gray-700 mt-1"
               >
                 <svg className="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
@@ -1615,6 +1617,27 @@ function PortalContent() {
                   required
                   className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1">Personal cell for text updates <span className="font-normal text-gray-400">(optional, private)</span></label>
+                <input
+                  type="tel"
+                  autoComplete="tel"
+                  placeholder="(217) 555-0123"
+                  value={pForm.personalCell}
+                  onChange={(e) => setPForm((f) => ({ ...f, personalCell: e.target.value }))}
+                  className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                />
+                <p className="text-[11px] text-gray-400 mt-1">Never shown on your listing. This is separate from your public phone.</p>
+                <label className="flex items-start gap-2.5 mt-2 cursor-pointer">
+                  <input type="checkbox" checked={pForm.textingOptIn} onChange={(e) => setPForm((f) => ({ ...f, textingOptIn: e.target.checked }))}
+                    className="mt-0.5 h-4 w-4 accent-green-700" />
+                  <span className="text-sm text-gray-800">
+                    <span className="font-semibold">Yes, text me updates about my listing</span>
+                    <br />
+                    <span className="text-xs text-gray-500">Optional. Uncheck this and we won&apos;t text you.</span>
+                  </span>
+                </label>
               </div>
               {pError && <p className="text-sm text-red-600">{pError}</p>}
               <div className="flex items-center gap-3">

@@ -6,6 +6,7 @@ import { sendCommunityBoardConfirmation } from "@/lib/sponsor-week-email";
 import { optInSponsorToNewsletter } from "@/lib/sponsor-newsletter-optin";
 import { isPartnerCategory } from "@/lib/partner-categories";
 import { richProfileData } from "@/lib/canonical-profile";
+import { personalCellData } from "@/lib/personal-cell";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +60,11 @@ export async function POST(req: NextRequest) {
     },
     orderBy: { createdAt: "asc" },
   });
+  // Private personal cell + texting consent. preserveBlank: a re-submit
+  // with the optional field left blank never erases a saved number or a
+  // prior opt-in.
+  const cell = personalCellData(body, profile, { preserveBlank: true });
+  if (cell.error) return NextResponse.json({ error: cell.error }, { status: 400 });
   // Slug chosen at signup: never let a collision fail the signup.
   // Suffix until free (excluding this business's own profile).
   if (rich.data && typeof rich.data.slug === "string" && rich.data.slug) {
@@ -85,12 +91,13 @@ export async function POST(req: NextRequest) {
         category: validCategory,
         logoUrl: cleanLogo,
         ...rich.data,
+        ...cell.data,
       },
     });
   } else {
     profile = await prisma.sponsorProfile.update({
       where: { id: profile.id },
-      data: { description: trimmedDescription, category: validCategory, website: normalizedWebsite, ...(cleanLogo ? { logoUrl: cleanLogo } : {}), ...rich.data },
+      data: { description: trimmedDescription, category: validCategory, website: normalizedWebsite, ...(cleanLogo ? { logoUrl: cleanLogo } : {}), ...rich.data, ...cell.data },
     });
   }
 

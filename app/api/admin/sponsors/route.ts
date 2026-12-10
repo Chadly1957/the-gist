@@ -24,7 +24,7 @@ export async function GET() {
       }),
       prisma.sponsorProfile.findMany({
         orderBy: { createdAt: "desc" },
-        select: { id: true, businessName: true, contactName: true, email: true, phone: true, website: true, magicToken: true, active: true, notes: true, createdAt: true },
+        select: { id: true, businessName: true, contactName: true, email: true, phone: true, personalCell: true, textingOptInAt: true, website: true, magicToken: true, active: true, notes: true, createdAt: true },
       }),
       // Amp Kit: kit sends newest first, so the first row seen per
       // sponsor is their most recent kit.
