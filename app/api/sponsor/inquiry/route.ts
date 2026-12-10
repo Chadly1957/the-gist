@@ -6,6 +6,7 @@ import { getEmailClient } from "@/lib/email";
 import { escapeHtml } from "@/lib/html";
 import { sendSponsorPortalLinksEmail } from "@/lib/sponsor-email";
 import { CAMPAIGN_BUNDLE_SLUGS } from "@/lib/sponsor-weeks";
+import { personalCellData } from "@/lib/personal-cell";
 
 export const dynamic = "force-dynamic";
 
@@ -23,7 +24,8 @@ const INTEREST_LABELS: Record<string, string> = {
 };
 
 export async function POST(req: NextRequest) {
-  const { interest, businessName, contactName, email, market, goal } = await req.json();
+  const body = await req.json();
+  const { interest, businessName, contactName, email, market, goal } = body;
 
   if (!INTEREST_LABELS[interest]) {
     return NextResponse.json({ error: "Pick what you'd like to do." }, { status: 400 });
@@ -61,8 +63,13 @@ export async function POST(req: NextRequest) {
         businessName: { equals: trimmedBusiness, mode: "insensitive" },
       },
       orderBy: { createdAt: "asc" },
-      select: { id: true, magicToken: true },
+      select: { id: true, magicToken: true, personalCell: true, textingOptInAt: true },
     });
+    // Private personal cell + texting consent, per market profile.
+    // preserveBlank: leaving the optional field blank never erases a
+    // saved number or a prior opt-in.
+    const cell = personalCellData(body, profile, { preserveBlank: true });
+    if (cell.error) return NextResponse.json({ error: cell.error }, { status: 400 });
     if (!profile) {
       profile = await basePrisma.sponsorProfile.create({
         data: {
@@ -70,8 +77,15 @@ export async function POST(req: NextRequest) {
           businessName: trimmedBusiness,
           contactName: trimmedContact,
           email: normalizedEmail,
+          ...cell.data,
         },
-        select: { id: true, magicToken: true },
+        select: { id: true, magicToken: true, personalCell: true, textingOptInAt: true },
+      });
+    } else if (cell.data && Object.keys(cell.data).length > 0) {
+      profile = await basePrisma.sponsorProfile.update({
+        where: { id: profile.id },
+        data: cell.data,
+        select: { id: true, magicToken: true, personalCell: true, textingOptInAt: true },
       });
     }
     const appUrl = await withWorkspace(ws, () => getWorkspaceUrl());
