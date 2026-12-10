@@ -986,7 +986,7 @@ function PortalContent() {
                   </svg>
                 </div>
                 <div>
-                  <p className="text-sm font-semibold text-gray-800">Community Partner Listing</p>
+                  <p className="text-sm font-semibold text-gray-800">Free Partner &amp; Directory Listing</p>
                   <p className="text-xs text-gray-400">{profile.spotlights.some((s) => ["pending", "approved", "active"].includes(s.status)) ? "Edit your free listing" : "Submit your free listing"}</p>
                 </div>
               </button>
@@ -1158,7 +1158,7 @@ function PortalContent() {
             {/* Spotlights */}
             {profile.spotlights.length > 0 && (
               <div>
-                <h2 className="text-sm font-bold text-gray-700 mb-3 uppercase tracking-wide">Community Partner Listings</h2>
+                <h2 className="text-sm font-bold text-gray-700 mb-3 uppercase tracking-wide">Free Partner &amp; Directory Listings</h2>
                 <div className="space-y-2">
                   {profile.spotlights.map((s) => (
                     <div key={s.id} className="bg-white rounded-xl border border-gray-200 p-4 flex items-center gap-4">
