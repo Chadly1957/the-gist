@@ -4,6 +4,7 @@ import { getWorkspace } from "@/lib/workspace";
 import { prisma } from "@/lib/db";
 import Stripe from "stripe";
 import { boardRunDays, clampBoardRunWeeks } from "@/lib/board";
+import { BOARD_CATEGORIES } from "@/lib/board-constants";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +44,11 @@ export async function GET() {
   return NextResponse.json({ posts, adminEmail: admin?.email ?? null });
 }
 
-// PATCH /api/admin/board { id, action: "approve" | "reject" | "reup" | "expire" }
+// PATCH /api/admin/board { id, action: "approve" | "reject" | "reup" | "expire" | "edit" }
+// Edit updates only the listing text/link fields (title, description,
+// category, linkUrl, contactInfo, displayName) with the same limits as
+// creation in lib/board.ts. Payment, status, dates and buyer email are
+// never touched.
 // Approve starts the post's run (its purchased weeks) now. Reject refunds
 // what the buyer paid (when a payment
 // intent is on file) and marks the post rejected; a failed refund still
@@ -59,14 +64,53 @@ export async function PATCH(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const workspace = await getWorkspace();
-  const { id, action } = await req.json().catch(() => ({}));
-  if (!id || (action !== "approve" && action !== "reject" && action !== "reup" && action !== "expire")) {
+  const body = await req.json().catch(() => ({}));
+  const { id, action } = body;
+  if (!id || (action !== "approve" && action !== "reject" && action !== "reup" && action !== "expire" && action !== "edit")) {
     return NextResponse.json({ error: "Post id and a valid action are required." }, { status: 400 });
   }
   const post = await prisma.boardPost.findFirst({
     where: { id, workspaceId: workspace.id },
   });
   if (!post) return NextResponse.json({ error: "Post not found." }, { status: 404 });
+
+  if (action === "edit") {
+    const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+    const title = str(body.title);
+    const description = str(body.description);
+    const category = str(body.category);
+    const linkUrl = str(body.linkUrl);
+    const contactInfo = str(body.contactInfo);
+    const displayName = str(body.displayName);
+    if (!title) return NextResponse.json({ error: "A title is required." }, { status: 400 });
+    if (title.length > 80) return NextResponse.json({ error: "Keep the title under 80 characters." }, { status: 400 });
+    if (!description) return NextResponse.json({ error: "A short description is required." }, { status: 400 });
+    if (description.length > 200) return NextResponse.json({ error: "Keep the description under 200 characters." }, { status: 400 });
+    if (!BOARD_CATEGORIES.some((c) => c.key === category)) {
+      return NextResponse.json({ error: "Pick a valid category." }, { status: 400 });
+    }
+    if (!linkUrl && !contactInfo) {
+      return NextResponse.json({ error: "Add a link or contact info so readers can reach out." }, { status: 400 });
+    }
+    if (linkUrl && !/^https?:\/\//i.test(linkUrl)) {
+      return NextResponse.json({ error: "Links must start with http:// or https://" }, { status: 400 });
+    }
+    if (linkUrl.length > 500) return NextResponse.json({ error: "That link is too long." }, { status: 400 });
+    if (contactInfo.length > 120) return NextResponse.json({ error: "Keep the contact info under 120 characters." }, { status: 400 });
+    if (displayName.length > 40) return NextResponse.json({ error: "Keep the display name under 40 characters." }, { status: 400 });
+    const updated = await prisma.boardPost.update({
+      where: { id: post.id },
+      data: {
+        title,
+        description,
+        category,
+        linkUrl: linkUrl || null,
+        contactInfo: contactInfo || null,
+        displayName: displayName || null,
+      },
+    });
+    return NextResponse.json({ post: updated });
+  }
 
   if (action === "approve") {
     if (post.status !== "pending_approval") {

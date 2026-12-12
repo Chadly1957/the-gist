@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { workspaceFetch } from "@/lib/workspace-client";
-import { boardCategoryLabel, boardIntentLabel, boardRunWeeksLabel } from "@/lib/board-constants";
+import { BOARD_CATEGORIES, boardCategoryLabel, boardIntentLabel, boardRunWeeksLabel } from "@/lib/board-constants";
 
 interface BoardPostRow {
   id: string;
@@ -41,6 +41,9 @@ export default function BoardAdminPage() {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState("");
   const [adminEmail, setAdminEmail] = useState<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [draft, setDraft] = useState({ title: "", description: "", category: "announcement", linkUrl: "", contactInfo: "", displayName: "" });
+  const [saving, setSaving] = useState(false);
 
   async function load() {
     const res = await workspaceFetch("/api/admin/board");
@@ -87,6 +90,38 @@ export default function BoardAdminPage() {
         `Post approved: it runs for ${target ? boardRunWeeksLabel(target.runWeeks || 1) : "1 week"} in the newsletter and on the Board page.`
       );
     }
+    load();
+  }
+
+  function startEdit(p: BoardPostRow) {
+    setNotice("");
+    setEditingId(p.id);
+    setDraft({
+      title: p.title,
+      description: p.description,
+      category: p.category,
+      linkUrl: p.linkUrl || "",
+      contactInfo: p.contactInfo || "",
+      displayName: p.displayName || "",
+    });
+  }
+
+  async function saveEdit(id: string) {
+    setSaving(true);
+    setNotice("");
+    const res = await workspaceFetch("/api/admin/board", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id, action: "edit", ...draft }),
+    });
+    const data = await res.json().catch(() => ({}));
+    setSaving(false);
+    if (!res.ok) {
+      setNotice(data.error || "Could not save the edit.");
+      return;
+    }
+    setEditingId(null);
+    setNotice("Listing updated. The new text and link show in the newsletter and on the Board page.");
     load();
   }
 
@@ -145,6 +180,38 @@ export default function BoardAdminPage() {
                 {p.approvedAt ? ` · Approved ${fmt(p.approvedAt)}` : ""}
                 {p.expiresAt ? ` · Runs until ${fmt(p.expiresAt)}` : ""}
               </p>
+              {editingId === p.id ? (
+                <div className="mt-4 space-y-3 border-t border-gray-100 pt-4">
+                  <label className="block text-xs font-semibold text-gray-600">Title (80 max)
+                    <input value={draft.title} maxLength={80} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
+                  </label>
+                  <label className="block text-xs font-semibold text-gray-600">Description (200 max)
+                    <textarea value={draft.description} maxLength={200} rows={3} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
+                  </label>
+                  <label className="block text-xs font-semibold text-gray-600">Category
+                    <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal bg-white">
+                      {BOARD_CATEGORIES.map((c) => (<option key={c.key} value={c.key}>{c.label}</option>))}
+                    </select>
+                  </label>
+                  <label className="block text-xs font-semibold text-gray-600">Link (http/https, optional if contact info is set)
+                    <input value={draft.linkUrl} maxLength={500} placeholder="https://..." onChange={(e) => setDraft({ ...draft, linkUrl: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
+                  </label>
+                  <label className="block text-xs font-semibold text-gray-600">Contact info (120 max)
+                    <input value={draft.contactInfo} maxLength={120} onChange={(e) => setDraft({ ...draft, contactInfo: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
+                  </label>
+                  <label className="block text-xs font-semibold text-gray-600">Display name (40 max)
+                    <input value={draft.displayName} maxLength={40} onChange={(e) => setDraft({ ...draft, displayName: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
+                  </label>
+                  <div className="flex gap-2">
+                    <button onClick={() => saveEdit(p.id)} disabled={saving} className="bg-green-700 hover:bg-green-800 disabled:opacity-50 text-white text-sm font-semibold px-4 py-2 rounded-lg">{saving ? "Saving..." : "Save changes"}</button>
+                    <button onClick={() => setEditingId(null)} disabled={saving} className="border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold px-4 py-2 rounded-lg">Cancel</button>
+                  </div>
+                </div>
+              ) : p.status !== "rejected" && (
+                <div className="mt-3">
+                  <button onClick={() => startEdit(p)} className="border border-gray-200 hover:bg-gray-50 text-gray-700 text-sm font-semibold px-4 py-2 rounded-lg">Edit text &amp; link</button>
+                </div>
+              )}
               {(p.status === "pending_approval" || p.status === "active") && (
                 <div className="flex gap-2 mt-4">
                   {p.status === "pending_approval" && (
