@@ -9,7 +9,7 @@ import { DIRECTORY_BADGES, slugifyBusiness } from "@/lib/directory-profile";
 
 // Sponsorship landing page (October 2026 freemium restructure). Leads with
 // the free Business Directory listing: the signup form sits in the hero.
-// Paid offers are four: the Starred Community Board placement, the
+// Paid offers are four: the Starred Community Partners placement, the
 // Premium Directory Placement, the 7-Issue Featured Campaign and the
 // Presenting Partnership. Prices and market lines mirror the offer
 // config in lib/sponsor-weeks.ts (campaign) and the partnership brochure.
@@ -18,11 +18,15 @@ type Interest = "free" | "campaign" | "partner";
 
 const CAMPAIGN_PRICE: Record<Market, number> = { decatur: 150, effingham: 99, both: 229 };
 const PARTNER_PRICE: Record<Market, number> = { decatur: 333, effingham: 333, both: 583 };
-const MARKET_LINE: Record<Market, string> = {
-  decatur: "Decatur: 681 subscriptions · approximately 15-mile editorial coverage radius",
-  effingham: "Effingham: 388 subscriptions · approximately 30-mile editorial coverage radius",
-  both: "Both newsletters: 1,069 subscriptions combined · some subscribers may overlap",
-};
+export type AudienceCounts = { decatur: number; effingham: number; combined: number };
+
+// Conservative rounded fallbacks, used only if the live database count
+// is unavailable. Never show stale exact figures.
+const FALLBACK_COUNTS: AudienceCounts = { decatur: 1000, effingham: 400, combined: 1400 };
+
+function formatCount(n: number, exact: boolean): string {
+  return exact ? n.toLocaleString() : `${n.toLocaleString()}+`;
+}
 const MARKET_DOMAIN: Record<"decatur" | "effingham", string> = {
   decatur: "https://www.thegistdecatur.com",
   effingham: "https://www.thegisteffingham.com",
@@ -101,7 +105,14 @@ const FAQS: { q: string; a: string }[] = [
   },
 ];
 
-export default function SponsorshipLanding() {
+export default function SponsorshipLanding({ audienceCounts = null }: { audienceCounts?: AudienceCounts | null }) {
+  const counts = audienceCounts ?? FALLBACK_COUNTS;
+  const countsExact = audienceCounts !== null;
+  const marketLine: Record<Market, string> = {
+    decatur: `Decatur: ${formatCount(counts.decatur, countsExact)} subscriptions · approximately 15-mile editorial coverage radius`,
+    effingham: `Effingham: ${formatCount(counts.effingham, countsExact)} subscriptions · approximately 30-mile editorial coverage radius`,
+    both: `Both newsletters: ${formatCount(counts.combined, countsExact)} subscriptions combined · some subscribers may overlap`,
+  };
   const { workspace } = useWorkspace();
   const [market, setMarket] = useState<Market>("decatur");
   const [interest, setInterest] = useState<Interest>("free");
@@ -129,7 +140,7 @@ export default function SponsorshipLanding() {
   const [heroFillNote, setHeroFillNote] = useState("");
   const [heroMoreOpen, setHeroMoreOpen] = useState(false);
 
-  // Starred Community Board add-on, shown right after the free signup
+  // Starred Community Partners add-on, shown right after the free signup
   // (before the success panel) while the listing is fresh. Null once
   // skipped or after the buyer leaves for Stripe Checkout.
   const [heroAddOn, setHeroAddOn] = useState<null | { token: string; listingId: string }>(null);
@@ -820,7 +831,7 @@ export default function SponsorshipLanding() {
       <section className="border-y bg-white" style={{ borderColor: BORDER }}>
         <div className="max-w-[1180px] mx-auto px-4 sm:px-6 py-8 grid grid-cols-2 lg:grid-cols-4 gap-6">
           {[
-            ["1,069", "Newsletter subscriptions across both markets"],
+            [formatCount(counts.combined, countsExact), "Newsletter subscriptions across both markets"],
             ["36%", "Average open rate, last 30 issues"],
             ["31", "Issues opened per reader, last 90 days"],
             ["7 days", "Per campaign run, weekends included"],
@@ -832,7 +843,7 @@ export default function SponsorshipLanding() {
           ))}
         </div>
         <p className="text-center text-[11px] pb-5 px-4" style={{ color: MUTED }}>
-          Audience figures supplied by The Gist, October 2026. Subscriptions are not necessarily unique people across both publications.
+          Audience counts update from live subscriptions. Subscriptions are not necessarily unique people across both publications.
         </p>
       </section>
 
@@ -939,7 +950,7 @@ export default function SponsorshipLanding() {
                 </button>
               ))}
             </div>
-            <p className="text-xs mt-2 text-right" style={{ color: MUTED }}>{MARKET_LINE[market]}</p>
+            <p className="text-xs mt-2 text-right" style={{ color: MUTED }}>{marketLine[market]}</p>
           </div>
         </div>
 
@@ -1026,15 +1037,15 @@ export default function SponsorshipLanding() {
               <span className="text-xs" style={{ color: MUTED }}>{starredAvail ? `${starredAvail.spotsLeft} of 5 left` : "Monthly subscription"}</span>
             </div>
             <p className="text-[11px] font-bold tracking-[0.18em] mb-1" style={{ color: "#b45309" }}>SHOW UP EVERY DAY</p>
-            <h3 className="text-2xl font-extrabold mb-2">Starred Community Board</h3>
+            <h3 className="text-2xl font-extrabold mb-2">Starred Community Partners</h3>
             <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>
-              Your free listing, pinned at the top of the Community Board in every daily issue.
+              Your free listing, pinned atop the Community Partners block in every daily issue.
             </p>
             <p className="mb-1"><span className="text-5xl font-extrabold tracking-tight">$39.99</span> <span style={{ color: MUTED }}>/ month</span></p>
             <p className="text-sm mb-6" style={{ color: MUTED }}>Billed monthly, per city. Cancel anytime.</p>
             <ul className="space-y-2.5 text-sm flex-1 mb-7" style={{ color: INK }}>
               {[
-                "Pinned at the top of the Community Board in every daily issue",
+                "Pinned atop the Community Partners block in every daily issue",
                 "Your logo, description and button, from your free listing",
                 "Tracked click-throughs to your website",
                 "Renews monthly; cancel anytime",
@@ -1099,8 +1110,8 @@ export default function SponsorshipLanding() {
           <strong style={{ color: INK }}>What&apos;s guaranteed?</strong> The placements described above, subject to available start
           dates and approved creative, not a fixed number of clicks, leads or customers. Partner category exclusivity
           applies only to the Presenting Partner program, not all advertising or independent editorial coverage. Campaign
-          pricing is per market, as shown above. Starred Community Board spots are $39.99/month per city, limited to 5 per
-          city, and appear at the top of the Community Board block in every issue while the subscription is active.
+          pricing is per market, as shown above. Starred Community Partners spots are $39.99/month per city, limited to 5 per
+          city, and appear atop the Community Partners block in every issue while the subscription is active.
           Premium Directory spots are $19.99/month per city, unlimited spots, and
           appear at the top of the Partners directory while the subscription is active.
           The separate Community Board classifieds product is $5/week and
@@ -1162,8 +1173,8 @@ export default function SponsorshipLanding() {
               in front of an audience that chooses to read local news and happenings.
             </p>
             <p className="text-sm font-semibold leading-relaxed">
-              Decatur: 681 subscriptions · 15-mile editorial radius<br />
-              Effingham: 388 subscriptions · 30-mile editorial radius
+              Decatur: {formatCount(counts.decatur, countsExact)} subscriptions · 15-mile editorial radius<br />
+              Effingham: {formatCount(counts.effingham, countsExact)} subscriptions · 30-mile editorial radius
             </p>
           </div>
           <div>
