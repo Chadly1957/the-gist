@@ -24,7 +24,7 @@ function BoardPostForm() {
   // Prefill from an event submission (?title=&description=&link=), truncated
   // to the form's own limits. Works with or without ?intent=.
   const [title, setTitle] = useState((searchParams.get("title") ?? "").slice(0, 80));
-  const [description, setDescription] = useState((searchParams.get("description") ?? "").slice(0, 200));
+  const [description, setDescription] = useState((searchParams.get("description") ?? "").slice(0, 350));
   const [category, setCategory] = useState<string>(preselected?.category ?? BOARD_CATEGORIES[0].key);
   const [linkUrl, setLinkUrl] = useState(searchParams.get("link") ?? "");
   const [contactInfo, setContactInfo] = useState("");
@@ -54,7 +54,7 @@ function BoardPostForm() {
         if (!p) return;
         if (!searchParams.get("link") && p.website) setLinkUrl(p.website);
         if (!searchParams.get("description") && p.description) {
-          setDescription(p.description.slice(0, 200));
+          setDescription(p.description.slice(0, 350));
         }
         if (p.email) setEmail((v) => v || p.email);
         if (p.phone) setContactInfo((v) => v || p.phone);
@@ -220,7 +220,7 @@ function BoardPostForm() {
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
                   placeholder={intentDef?.descriptionPlaceholder ?? "A line or two: condition, price, when, where."}
-                  maxLength={200}
+                  maxLength={350}
                   rows={3}
                   className={inputCls}
                 />

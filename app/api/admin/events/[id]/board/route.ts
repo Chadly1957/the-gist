@@ -39,7 +39,7 @@ export async function POST(
   }
 
   // Date/time/location first (the bits a reader needs), then the event's
-  // own description, trimmed to the Board's 200-character limit.
+  // own description, trimmed to the Board's 350-character limit.
   const [y, m, d] = String(event.eventDate).split("-").map(Number);
   const when = new Date(y, m - 1, d).toLocaleDateString("en-US", {
     weekday: "short",
@@ -51,7 +51,7 @@ export async function POST(
   const description = [lead, event.description]
     .filter(Boolean)
     .join(". ")
-    .slice(0, 200);
+    .slice(0, 350);
 
   // Receipt email: the event sponsor's when there is one, otherwise the
   // admin who clicked the button. Board posts always need an email.
