@@ -85,7 +85,7 @@ export async function PATCH(req: NextRequest) {
     if (!title) return NextResponse.json({ error: "A title is required." }, { status: 400 });
     if (title.length > 80) return NextResponse.json({ error: "Keep the title under 80 characters." }, { status: 400 });
     if (!description) return NextResponse.json({ error: "A short description is required." }, { status: 400 });
-    if (description.length > 200) return NextResponse.json({ error: "Keep the description under 200 characters." }, { status: 400 });
+    if (description.length > 350) return NextResponse.json({ error: "Keep the description under 350 characters." }, { status: 400 });
     if (!BOARD_CATEGORIES.some((c) => c.key === category)) {
       return NextResponse.json({ error: "Pick a valid category." }, { status: 400 });
     }

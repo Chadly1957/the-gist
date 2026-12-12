@@ -20,7 +20,7 @@ export default function BoardBoostPrompt({
 }) {
   const params = new URLSearchParams({ intent: "event" });
   if (title.trim()) params.set("title", title.trim().slice(0, 80));
-  if (description.trim()) params.set("description", description.trim().slice(0, 200));
+  if (description.trim()) params.set("description", description.trim().slice(0, 350));
   if (linkUrl.trim()) params.set("link", linkUrl.trim());
 
   return (

@@ -60,7 +60,7 @@ export function validateBoardPostInput(body: unknown): { input: BoardPostInput }
   if (!title) return { error: "A title is required." };
   if (title.length > 80) return { error: "Keep the title under 80 characters." };
   if (!description) return { error: "A short description is required." };
-  if (description.length > 200) return { error: "Keep the description under 200 characters." };
+  if (description.length > 350) return { error: "Keep the description under 350 characters." };
   if (!BOARD_CATEGORIES.some((c) => c.key === category)) return { error: "Pick a category." };
   if (intent && !BOARD_INTENTS.some((i) => i.key === intent)) {
     return { error: "Pick what you'd like to share." };

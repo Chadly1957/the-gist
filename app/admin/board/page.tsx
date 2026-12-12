@@ -185,8 +185,8 @@ export default function BoardAdminPage() {
                   <label className="block text-xs font-semibold text-gray-600">Title (80 max)
                     <input value={draft.title} maxLength={80} onChange={(e) => setDraft({ ...draft, title: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
                   </label>
-                  <label className="block text-xs font-semibold text-gray-600">Description (200 max)
-                    <textarea value={draft.description} maxLength={200} rows={3} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
+                  <label className="block text-xs font-semibold text-gray-600">Description (350 max)
+                    <textarea value={draft.description} maxLength={350} rows={3} onChange={(e) => setDraft({ ...draft, description: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal" />
                   </label>
                   <label className="block text-xs font-semibold text-gray-600">Category
                     <select value={draft.category} onChange={(e) => setDraft({ ...draft, category: e.target.value })} className="mt-1 w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-normal bg-white">
