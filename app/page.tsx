@@ -381,7 +381,7 @@ function CityLandingPage() {
                   Reach {workspace.area}<br />readers every day.
                 </h2>
                 <p className="text-green-200 text-base leading-relaxed mb-8 max-w-md">
-                  Connect your business with engaged, local subscribers who actually read their newsletter. Three tiers designed for every budget, starting free.
+                  Connect your business with engaged, local subscribers who actually read their newsletter. Five tiers designed for every budget, starting free.
                 </p>
                 <Link
                   href="/sponsor"
@@ -404,6 +404,18 @@ function CityLandingPage() {
                     accent: "bg-green-800 border-green-700",
                   },
                   {
+                    name: "Premium Directory Placement",
+                    price: "$19.99/mo",
+                    desc: "Be found first: your listing pinned at the top of the Partners directory, above every category. Per city, unlimited spots.",
+                    accent: "bg-green-800 border-green-700",
+                  },
+                  {
+                    name: "Starred Community Partners",
+                    price: "$39.99/mo",
+                    desc: "Show up every day: your listing pinned atop the Community Partners block in every daily issue. Only 5 spots per city.",
+                    accent: "bg-green-800 border-green-700",
+                  },
+                  {
                     name: "7-Issue Featured Campaign",
                     price: "$150 · $99",
                     desc: "One featured promotion in 7 consecutive daily issues. $150 in Decatur, $99 in Effingham, $229 for both.",
@@ -416,13 +428,13 @@ function CityLandingPage() {
                     accent: "bg-green-800 border-green-600",
                   },
                 ].map((tier) => (
-                  <div key={tier.name} className={`flex items-center gap-4 ${tier.accent} border rounded-xl px-5 py-4`}>
+                  <Link key={tier.name} href="/sponsor" className={`flex items-center gap-4 ${tier.accent} border rounded-xl px-5 py-4 hover:border-green-500 transition-colors`}>
                     <div className="flex-1 min-w-0">
                       <p className="text-white font-semibold text-sm">{tier.name}</p>
                       <p className="text-green-300 text-xs mt-0.5 leading-relaxed">{tier.desc}</p>
                     </div>
                     <span className="text-green-300 font-bold text-sm shrink-0">{tier.price}</span>
-                  </div>
+                  </Link>
                 ))}
               </div>
             </div>
