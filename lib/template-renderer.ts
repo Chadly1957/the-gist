@@ -777,7 +777,7 @@ export interface DealsCopy {
 
 const DEALS_DEFAULT_COPY: DealsCopy = {
   headline: "Introducing The Gist Deals",
-  body: "Hundreds of deals from local businesses and your favorite stores. $15 once, yours for life.",
+  body: "Hundreds of deals from local businesses and your favorite stores. $15 a year. Renews yearly, cancel anytime.",
   buttonLabel: "Get the Book",
 };
 
