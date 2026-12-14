@@ -8,6 +8,8 @@ export type PackageKey = "local_visibility" | "customer_action" | "presenting_pa
 
 export interface PackageDef {
   key: PackageKey;
+  // Public landing page slug under /sponsor/<slug>.
+  slug: string;
   name: string;
   priceCents: number;
   goal: string;
@@ -25,6 +27,7 @@ export interface PackageDef {
 export const PACKAGES: PackageDef[] = [
   {
     key: "local_visibility",
+    slug: "local-visibility",
     name: "Local Visibility",
     priceCents: 5900,
     goal: "Stay recognizable and easy to find.",
@@ -38,6 +41,7 @@ export const PACKAGES: PackageDef[] = [
   },
   {
     key: "customer_action",
+    slug: "customer-action",
     name: "Customer Action",
     priceCents: 14900,
     goal: "Promote one offer, service, booking, or purchase.",
@@ -53,6 +57,7 @@ export const PACKAGES: PackageDef[] = [
   },
   {
     key: "presenting_partner",
+    slug: "presenting-partner",
     name: "Presenting Partner",
     priceCents: 29900,
     goal: "Sustained prominence with recurring promotions.",
@@ -69,6 +74,10 @@ export const PACKAGES: PackageDef[] = [
 
 export function packageByKey(key: string): PackageDef | null {
   return PACKAGES.find((p) => p.key === key) ?? null;
+}
+
+export function packageBySlug(slug: string): PackageDef | null {
+  return PACKAGES.find((p) => p.slug === slug) ?? null;
 }
 
 // Inventory rules (Phase 1 defaults, Dec 14, 2026):
