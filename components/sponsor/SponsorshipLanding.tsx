@@ -7,18 +7,20 @@ import { workspaceFetch } from "@/lib/workspace-client";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
 import { DIRECTORY_BADGES, slugifyBusiness } from "@/lib/directory-profile";
 import { PACKAGES, PACKAGE_TERMS } from "@/lib/packages";
+import type { AudienceCounts } from "@/lib/audience-counts";
 
-// Sponsorship landing page (October 2026 freemium restructure). Leads with
-// the free Business Directory listing: the signup form sits in the hero.
-// Paid offers are four: the Starred Community Partners placement, the
-// Premium Directory Placement, the 7-Issue Featured Campaign and the
-// Presenting Partnership. Prices and market lines mirror the offer
-// config in lib/sponsor-weeks.ts (campaign) and the partnership brochure.
+// Partner pages (redesign Dec 14, 2026, Chad feedback: the old page
+// looked AI generated). Two variants share all the mechanics:
+// variant "paid" is /sponsor (Decatur goal packages first, Effingham
+// a la carte, application lead form), variant "free" is /free-listing
+// (free Community Partner signup with gate, website auto-fill,
+// personal cell opt-in, Starred and Premium add-ons). Human local
+// voice, big plain headlines, real photos, one idea per section.
 type Market = "decatur" | "effingham";
 type Interest = "free" | "campaign" | "partner" | "package";
 
 const CAMPAIGN_PRICE: Record<Market, number> = { decatur: 150, effingham: 99 };
-export type AudienceCounts = { decatur: number; effingham: number };
+export type { AudienceCounts };
 
 // Conservative rounded fallbacks, used only if the live database count
 // is unavailable. Never show stale exact figures.
@@ -68,54 +70,75 @@ function Eyebrow({ children, light = false }: { children: React.ReactNode; light
   );
 }
 
-const FAQS: { q: string; a: string }[] = [
-  {
-    q: "What is the difference between the free business directory and the Community Board?",
-    a: "The Business Directory is free for eligible businesses, and every listing also appears on our public Partners page for its city. The separate Community Board is a $5/week classified posting product for readers or businesses; a live Board post runs in every issue sent while it is live, weekends included, inside the shared Board block. It is not a dedicated ad placement.",
-  },
-  {
-    q: "Is the business listing really free?",
-    a: "Yes. Eligible local businesses can have a free directory listing and submit qualifying events. They can also be considered for the five-business rotating Spotlight. A free account does not guarantee newsletter impressions or require a paid upgrade.",
-  },
-  {
-    q: "Do seven-issue campaigns include weekends?",
-    a: "Yes. The Gist publishes every day at 10 AM, including Saturday and Sunday. A seven-issue campaign appears in seven consecutive daily editions, subject to confirmed start dates and approved creative.",
-  },
+// Hand-drawn-feel touches: marker highlight and rotated sticker badges.
+function Highlight({ children }: { children: React.ReactNode }) {
+  return (
+    <span style={{ backgroundImage: "linear-gradient(transparent 58%, #fde68a 58%, #fde68a 94%, transparent 94%)", padding: "0 0.08em" }}>
+      {children}
+    </span>
+  );
+}
+function Sticker({ children, rotate = "-2deg", tone = "green" }: { children: React.ReactNode; rotate?: string; tone?: "green" | "amber" | "light" }) {
+  const styles = {
+    green: { background: MINT, color: "#166534", border: "1px solid #86efac" },
+    amber: { background: "#fef3c7", color: "#92400e", border: "1px solid #fcd34d" },
+    light: { background: "rgba(255,255,255,0.14)", color: "#bbf7d0", border: "1px solid rgba(255,255,255,0.35)" },
+  } as const;
+  return (
+    <span className="inline-block text-[11px] font-extrabold tracking-[0.14em] uppercase px-3 py-1.5 rounded-full shadow-sm"
+      style={{ ...styles[tone], transform: `rotate(${rotate})` }}>
+      {children}
+    </span>
+  );
+}
+
+const PAID_FAQS: { q: string; a: string }[] = [
   {
     q: "How do the monthly packages work?",
-    a: "Local Visibility, Customer Action, and Presenting Partner are Decatur monthly packages built around a goal: stay recognizable, promote one offer, or maintain a prominent recurring presence. They start by application so we can check the placement calendar and category before accepting payment. Placement counts are exact per calendar month, at most one featured ad and one solo spotlight listing per issue, and a client never has both on the same date. A solo spotlight listing is simply your Community Partner listing spotlighted on its own in the newsletter.",
+    a: "Pick the goal that sounds like you: stay recognizable, promote one offer, or be part of the morning routine. Apply in two minutes, we check the placement calendar and your category, then reply by email. You pay only after we confirm your dates. Placement counts are exact per calendar month, at most one featured ad and one solo spotlight listing per issue, never both for you on the same date. A solo spotlight listing is your Community Partner listing spotlighted on its own in the newsletter.",
   },
   {
-    q: "What makes a Presenting Partner different?",
-    a: "Presenting Partner is the top package: eight featured ads and four solo spotlight listings a month, Premium Directory placement, a Welcome Offer Wall bonus listing, Starred Community Partners placement in every issue, up to two campaigns, and a 20-minute monthly review. Two positions initially.",
+    q: "Do you guarantee clicks, leads, or sales?",
+    a: "No, and be careful with anyone who does. We guarantee the placements we agreed on, and we correct or credit any placement we miss. You get delivery dates and recorded advertiser-link clicks, and Customer Action and Presenting Partner add agreed action tracking with one tracked link and/or redemption code.",
   },
   {
-    q: "How does category exclusivity work?",
-    a: "Category exclusivity applies only within the Presenting Partner program. We will not accept another direct competitor as a Presenting Partner in your category during your agreement. Competitors may still buy other advertising, and free directory entries and independent news remain unaffected.",
+    q: "What makes Presenting Partner different?",
+    a: "It is the top package: eight featured ads and four solo spotlight listings a month, a Premium Directory spot, a welcome offer for new subscribers, Starred placement in every issue, up to two campaigns, and a 20 minute check-in with Chad every month. Two positions to start, and category exclusivity applies only within the Presenting Partner program. Competitors can still buy other advertising, and paid placement never buys news coverage.",
   },
   {
     q: "Are packages available in Effingham?",
-    a: "Not yet. Packages are launching in Decatur first, with Effingham pricing separate. Effingham businesses can use the free listing, Premium Directory Placement, Starred Community Partners, and the 7-Issue Featured Campaign at Effingham prices.",
+    a: "Not yet. Packages are launching in Decatur first, priced for the Decatur audience, with Effingham pricing kept separate. Effingham businesses can start free and use Premium Directory Placement, Starred Community Partners, and the 7-Issue Featured Campaign at Effingham prices.",
   },
   {
-    q: "What if my business serves both cities?",
-    a: "Monthly packages are Decatur only for now, priced for the Decatur audience. Effingham has its own free listing and a la carte options at Effingham prices, so each city is bought on its own audience.",
-  },
-  {
-    q: "Do you guarantee clicks, leads or sales?",
-    a: "No. We guarantee agreed placements and correct or credit any placement we miss. We report delivery dates and recorded advertiser-link clicks, and Customer Action and Presenting Partner add agreed action tracking with one tracked link and/or redemption code. Recorded clicks are totals, not unique people.",
-  },
-  {
-    q: "Is a paid business profile the same as independent news coverage?",
-    a: "No. Paid profiles are written or produced by The Gist but clearly marked as sponsored content. News coverage remains editorially independent, and a sponsorship never guarantees favorable news reporting.",
-  },
-  {
-    q: "Can I promote an event without buying an ad?",
-    a: "Yes. Eligible community events can be submitted for free. When you need guaranteed newsletter placement for a ticketed event, launch or deadline, a seven-issue Featured Campaign is the relevant upgrade.",
+    q: "Can I cancel?",
+    a: "Yes. Packages are paid in advance for one calendar month. Cancel before the next renewal and your benefits run through the paid period. We recommend giving it three months to work, but that is a recommendation, not a contract.",
   },
 ];
 
-export default function SponsorshipLanding({ audienceCounts = null }: { audienceCounts?: AudienceCounts | null }) {
+const FREE_FAQS: { q: string; a: string }[] = [
+  {
+    q: "Is the listing really free?",
+    a: "Yes. Eligible local businesses get a free Community Partner listing, their own directory page, and event submissions. No credit card to join, and no paid upgrade required, ever.",
+  },
+  {
+    q: "What do I actually get?",
+    a: "A page in the public directory with your photos, hours, offerings, and current offer, organized by category so neighbors can find you. You also join the pool for the rotating Spotlight in the newsletter.",
+  },
+  {
+    q: "Will I definitely appear in the newsletter?",
+    a: "Not guaranteed. Free listings rotate through the Spotlight, so appearances come and go. If you need a guaranteed spot on a specific date, that is what the paid options are for.",
+  },
+  {
+    q: "Can I share events for free?",
+    a: "Yes. Eligible community events can be submitted for free and considered for the calendar and newsletter. When a ticketed event or deadline needs guaranteed placement, a 7-Issue Featured Campaign is the upgrade.",
+  },
+  {
+    q: "I am already listed. Do I sign up again?",
+    a: "No. Start with your email above and we will send your sponsor portal link instead, so you can update your listing without redoing anything.",
+  },
+];
+
+export default function SponsorshipLanding({ audienceCounts = null, variant = "paid" }: { audienceCounts?: AudienceCounts | null; variant?: "paid" | "free" }) {
   const counts = audienceCounts ?? FALLBACK_COUNTS;
   const countsExact = audienceCounts !== null;
   const marketLine: Record<Market, string> = {
@@ -125,7 +148,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
   const { workspace } = useWorkspace();
   const [market, setMarket] = useState<Market>(workspace.slug === "effingham" ? "effingham" : "decatur");
   const [selectedPackage, setSelectedPackage] = useState<string>("customer_action");
-  const [interest, setInterest] = useState<Interest>("free");
+  const [interest, setInterest] = useState<Interest>(variant === "paid" && workspace.slug === "decatur" ? "package" : variant === "paid" ? "campaign" : "free");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
   // Hero free-listing form (creates the listing in this site's city).
@@ -483,7 +506,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
     setLeadBusy(true);
     setLeadError("");
     try {
-      const res = interest === "package"
+      const res = interest === "package" && market === "decatur"
         ? await workspaceFetch("/api/sponsor/package-application", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -500,7 +523,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
         window.location.href = data.redirect;
         return;
       }
-      setLeadDone(interest);
+      setLeadDone(interest === "package" && market !== "decatur" ? "campaign" : interest);
     } catch (err) {
       setLeadError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -511,46 +534,12 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
   const inputCls = "w-full px-4 py-3.5 border rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-green-500 focus:border-transparent placeholder:text-gray-400 bg-white";
   const inputStyle = { borderColor: BORDER, color: INK } as const;
 
-  return (
-    <div style={{ background: CREAM, color: INK }} className="font-sans">
-      {/* Announcement bar */}
-      <div className="text-center px-4 py-2.5 text-[13px]" style={{ background: PINE_DEEP, color: "#f0fdf4" }}>
-        Local businesses: your free business profile is waiting.{" "}
-        <button onClick={() => scrollToId("free-signup")} className="font-bold underline underline-offset-2" style={{ color: "#86efac" }}>
-          Get listed for free
-        </button>
-      </div>
+  const isEffinghamSite = workspace.slug === "effingham";
+  const cityCount = isEffinghamSite ? counts.effingham : counts.decatur;
+  const cityName = isEffinghamSite ? "Effingham" : "Decatur";
 
-      {/* HERO */}
-      <section className="max-w-6xl mx-auto px-6 pt-10 sm:pt-16 pb-12">
-        <div className="grid lg:grid-cols-2 gap-10 items-start">
-          <div>
-            <Eyebrow>For businesses that call this place home</Eyebrow>
-            <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight leading-[1.02] mb-5">
-              Get <span style={{ color: PINE }} className="underline decoration-green-200 decoration-[6px] underline-offset-4">FREE</span> marketing for your business.
-            </h1>
-            <p className="text-base sm:text-lg leading-relaxed mb-7" style={{ color: MUTED }}>
-              Get discovered by local readers of The Gist. Create your free business listing in our Business Directory,
-              share upcoming events, and become eligible for our rotating Business Spotlight.{" "}
-              <strong style={{ color: INK }}>Want guaranteed visibility?</strong> We&apos;ve got simple ways to do that, too.
-            </p>
-            <div className="flex flex-wrap gap-3 mb-6">
-              <button onClick={() => scrollToId("free-signup")} className="px-5 py-3 rounded-xl text-white font-semibold text-sm inline-flex items-center gap-2 hover:opacity-90" style={{ background: PINE_DARK }}>
-                Get your free listing <Arrow />
-              </button>
-              <button onClick={() => scrollToId("sponsorships")} className="px-5 py-3 rounded-xl font-semibold text-sm border hover:bg-white" style={{ borderColor: BORDER, color: INK }}>
-                Explore paid opportunities
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-[13px]" style={{ color: MUTED }}>
-              <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5" /> No credit card to join</span>
-              <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5" /> Built for {workspace.area}</span>
-              <span className="inline-flex items-center gap-1.5"><Check className="w-3.5 h-3.5" /> Daily at 10 AM</span>
-            </div>
-          </div>
-
-          {/* Free signup form, top of the fold */}
-          <div id="free-signup" className="rounded-3xl border bg-white p-6 sm:p-8 shadow-xl shadow-gray-900/10 scroll-mt-24" style={{ borderColor: BORDER }}>
+  const freeSignupCard = (
+    <div id="free-signup" className="rounded-3xl border bg-white p-6 sm:p-8 shadow-xl shadow-gray-900/10 scroll-mt-24" style={{ borderColor: BORDER }}>
             {heroAddOn ? (
               <div className="text-center py-8">
                 <div className="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: "#fef3c7", color: "#92400e" }}>
@@ -749,7 +738,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                   <div className="border rounded-xl" style={{ borderColor: BORDER }}>
                     <button type="button" onClick={() => setHeroMoreOpen((v) => !v)} className="w-full flex items-center justify-between px-3 py-2.5 text-sm font-semibold" style={{ color: INK }}>
                       <span>More details <span className="font-normal" style={{ color: MUTED }}>(optional, makes your page look like the sample listing)</span></span>
-                      <span style={{ color: MUTED }}>{heroMoreOpen ? "−" : "+"}</span>
+                      <span style={{ color: MUTED }}>{heroMoreOpen ? "-" : "+"}</span>
                     </button>
                     {heroMoreOpen && (
                       <div className="px-3 pb-3 space-y-3">
@@ -838,400 +827,11 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                 </form>
               </>
             )}
-          </div>
-        </div>
-      </section>
+    </div>
+  );
 
-      {/* STATS BAND */}
-      <section className="border-y bg-white" style={{ borderColor: BORDER }}>
-        <div className="max-w-6xl mx-auto px-6 py-8 grid grid-cols-2 lg:grid-cols-4 gap-6">
-          {[
-            [formatCount(workspace.slug === "effingham" ? counts.effingham : counts.decatur, countsExact), `${workspace.area} newsletter subscriptions`],
-            ["36%", "Average open rate, last 30 issues"],
-            ["31", "Issues opened per reader, last 90 days"],
-            ["7 days", "Per campaign run, weekends included"],
-          ].map(([num, label]) => (
-            <div key={label} className="border-l-2 pl-4" style={{ borderColor: BORDER }}>
-              <p className="text-3xl sm:text-4xl font-extrabold tracking-tight">{num}</p>
-              <p className="text-[13px] mt-1" style={{ color: MUTED }}>{label}</p>
-            </div>
-          ))}
-        </div>
-        <p className="text-center text-[11px] pb-5 px-4" style={{ color: MUTED }}>
-          Audience count updates from live {workspace.area} subscriptions.
-        </p>
-      </section>
-
-      {/* FREE NETWORK */}
-      <section id="free" className="max-w-6xl mx-auto px-6 py-14 sm:py-20 scroll-mt-16">
-        <div className="grid lg:grid-cols-[1fr_1.2fr] gap-10">
-          <div>
-            <Eyebrow>The free business network</Eyebrow>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-4">Start free.<br />Stay visible.</h2>
-            <p className="leading-relaxed mb-6" style={{ color: MUTED }}>
-              You shouldn&apos;t need an advertising budget just to be part of your local community. The Gist gives
-              qualifying local businesses a place to show up and share what&apos;s happening.
-            </p>
-            <button onClick={() => scrollToId("free-signup")} className="px-5 py-3 rounded-xl text-white font-semibold text-sm inline-flex items-center gap-2 hover:opacity-90 mb-8" style={{ background: PINE_DARK }}>
-              Create a free business listing <Arrow />
-            </button>
-            <div className="rounded-2xl p-6 text-white" style={{ background: PINE_DARK }}>
-              <h3 className="font-extrabold text-lg mb-2">Community participation is already happening.</h3>
-              <p className="text-sm leading-relaxed text-green-200">
-                30 businesses joined the free Decatur program, and about 100 community events were submitted across
-                six months. Paid sponsorship is optional.
-              </p>
-            </div>
-          </div>
-          <div className="grid sm:grid-cols-2 gap-4 content-start">
-            {[
-              {
-                title: "Free Business Directory listing",
-                body: "Your profile lives in The Gist's public Business Directory, organized by category so local readers can find you.",
-                link: { href: "/partners", label: "Browse the directory" },
-              },
-              {
-                title: "Free event submissions",
-                body: "Share qualifying community events for consideration in local calendars and newsletter content.",
-              },
-              {
-                title: "Rotating Business Spotlight",
-                body: "Eligible free businesses can appear in the rotating spotlight featuring five businesses daily.",
-              },
-              {
-                title: "Optional upgrades",
-                body: "When you have a launch, offer or growth goal, choose paid placements with guaranteed distribution.",
-              },
-            ].map((card) => (
-              <div key={card.title} className="rounded-2xl border bg-white p-7 shadow-sm" style={{ borderColor: BORDER }}>
-                <h3 className="font-bold mb-1.5">{card.title}</h3>
-                <p className="text-sm leading-relaxed" style={{ color: MUTED }}>{card.body}</p>
-                {"link" in card && card.link && (
-                  <Link href={card.link.href} className="inline-block mt-3 text-sm font-semibold hover:underline" style={{ color: PINE }}>
-                    {card.link.label} →
-                  </Link>
-                )}
-              </div>
-            ))}
-            <p className="sm:col-span-2 text-xs leading-relaxed" style={{ color: MUTED }}>
-              Free listings and event submissions are subject to eligibility and content review. Rotating spotlight
-              appearances are not guaranteed. Paid placements are always identified as advertising.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* GROW STEPS */}
-      <section style={{ background: MINT_BG }}>
-        <div className="max-w-6xl mx-auto px-6 py-14 sm:py-16">
-          <Eyebrow>One relationship. Three levels of involvement.</Eyebrow>
-          <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-8">Grow with The Gist when it makes sense for you.</h2>
-          <div className="grid md:grid-cols-3 gap-4">
-            {[
-              ["01 / START", "Get listed for free", "Be discoverable in the Business Directory. Share your events. No commitment."],
-              ["02 / PROMOTE", "Pick a goal package", "Stay recognizable, promote one offer, or own a familiar presence, month after month."],
-              ["03 / MEASURE", "See what ran", "Delivery dates, recorded clicks, and agreed action tracking, reported plainly."],
-            ].map(([step, title, body]) => (
-              <div key={step} className="rounded-2xl bg-white border p-7 shadow-sm" style={{ borderColor: BORDER }}>
-                <p className="text-[11px] font-bold tracking-[0.14em] mb-2" style={{ color: PINE }}>{step}</p>
-                <h3 className="font-extrabold text-lg mb-1.5">{title}</h3>
-                <p className="text-sm leading-relaxed" style={{ color: MUTED }}>{body}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* PRICING: goal packages first (Decatur), then a la carte */}
-      <section id="sponsorships" className="max-w-6xl mx-auto px-6 py-14 sm:py-20 scroll-mt-16">
-        <Eyebrow>Advertising packages</Eyebrow>
-        <div className="flex flex-wrap items-end justify-between gap-6 mb-3">
-          <div className="max-w-xl">
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-3">Pick the goal. We will handle the placements.</h2>
-            <p style={{ color: MUTED }} className="leading-relaxed">
-              Three monthly packages built around what you are trying to do, not a pile of ad slots.
-              Packages start by application so we can check the placement calendar before you pay a cent.
-            </p>
-          </div>
-          <div>
-            <div className="inline-flex rounded-full border p-1 bg-white" style={{ borderColor: BORDER }}>
-              {(["decatur", "effingham"] as Market[]).map((m) => (
-                <button
-                  key={m}
-                  onClick={() => setMarket(m)}
-                  className="px-4 py-2 rounded-full text-sm font-semibold transition-colors"
-                  style={market === m ? { background: PINE_DARK, color: "#fff" } : { color: MUTED }}
-                >
-                  {m === "decatur" ? "Decatur" : "Effingham"}
-                </button>
-              ))}
-            </div>
-            <p className="text-xs mt-2 text-right" style={{ color: MUTED }}>{marketLine[market]}</p>
-          </div>
-        </div>
-
-        {market !== "decatur" ? (
-          <div className="rounded-2xl border bg-white p-7 shadow-sm mt-8" style={{ borderColor: BORDER }}>
-            <h3 className="text-2xl font-extrabold mb-2">Packages are launching in Decatur first.</h3>
-            <p className="text-sm leading-relaxed mb-4" style={{ color: MUTED }}>
-              Effingham pricing is separate and packages are not open there yet. Effingham businesses can still
-              start with a free listing, Premium Directory Placement at $20/month, Starred Community Partners at
-              $40/month, or a 7-Issue Featured Campaign at $99. Want Effingham packages when they open? Apply on
-              the Decatur page is not the route; email us from the form below and say Effingham packages.
-            </p>
-            <button onClick={() => scrollToId("get-started")} className="px-5 py-3 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: PINE_DARK }}>
-              Talk to us about Effingham
-            </button>
-          </div>
-        ) : (
-          <>
-            <p className="text-sm mb-6" style={{ color: MUTED }}>
-              Decatur audience: {formatCount(counts.decatur, countsExact)} subscriptions, 36% average open rate.
-              Every package keeps your free business listing, adds Premium Directory placement, and includes a
-              Welcome Offer Wall bonus listing for new subscribers when you have a suitable offer.
-            </p>
-            <div className="grid lg:grid-cols-3 gap-5">
-              {PACKAGES.map((pkg) => (
-                <div
-                  key={pkg.key}
-                  className={`rounded-2xl border bg-white p-7 flex flex-col ${pkg.recommended ? "shadow-xl shadow-gray-900/10" : "shadow-sm"}`}
-                  style={{ borderColor: pkg.recommended ? PINE : BORDER, borderWidth: pkg.recommended ? 2 : 1 }}
-                >
-                  <div className="flex items-center justify-between mb-5">
-                    <span className="text-[11px] font-bold tracking-[0.14em] px-3 py-1.5 rounded-full" style={{ background: pkg.recommended ? MINT : MINT_BG, color: "#166534", border: "1px solid #bbf7d0" }}>
-                      {(pkg.badge || "Monthly package").toUpperCase()}
-                    </span>
-                    <span className="text-xs" style={{ color: MUTED }}>Decatur only</span>
-                  </div>
-                  <p className="text-[11px] font-bold tracking-[0.18em] mb-1" style={{ color: PINE }}>{pkg.goal.toUpperCase()}</p>
-                  <h3 className="text-2xl font-extrabold mb-2">{pkg.name}</h3>
-                  <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>{pkg.tagline}</p>
-                  <p className="mb-1"><span className="text-5xl font-extrabold tracking-tight">${pkg.priceCents / 100}</span> <span style={{ color: MUTED }}>/ month</span></p>
-                  <p className="text-sm mb-6" style={{ color: MUTED }}>Paid in advance per calendar month. Cancel before renewal.</p>
-                  <ul className="space-y-2.5 text-sm flex-1 mb-7" style={{ color: INK }}>
-                    {[
-                      pkg.featuredPerMonth > 0 ? `${pkg.featuredPerMonth} featured ads per month, right after the introduction, one per issue` : "No featured ads; this package is about steady recognition",
-                      `${pkg.compactPerMonth} solo spotlight listings per month: your Community Partner listing on its own in the newsletter, on separate dates`,
-                      "Premium Directory placement in the featured group above standard listings",
-                      "Welcome Offer Wall bonus listing, shown to new subscribers after signup",
-                      pkg.starred ? "Starred Community Partners placement in every issue, one of five spots" : "Free business listing and rotating Spotlight eligibility retained",
-                      pkg.creative,
-                      pkg.refreshes,
-                      pkg.reporting,
-                      pkg.key === "presenting_partner" ? "Category exclusivity within the Presenting Partner program, two positions initially" : "No category exclusivity",
-                    ].map((item) => (
-                      <li key={item} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-0.5 shrink-0"><Check /></span>{item}</li>
-                    ))}
-                  </ul>
-                  <button
-                    onClick={() => { setInterest("package"); setSelectedPackage(pkg.key); setMarket("decatur"); scrollToId("get-started"); }}
-                    className="block w-full text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90"
-                    style={{ background: pkg.recommended ? PINE : PINE_DARK }}
-                  >
-                    Apply for {pkg.name}
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="rounded-2xl border mt-6 p-5 sm:p-6" style={{ borderColor: BORDER, background: MINT_BG }}>
-              <h3 className="font-extrabold mb-3">How packages work, in plain language</h3>
-              <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-2 text-sm leading-relaxed" style={{ color: MUTED }}>
-                {PACKAGE_TERMS.map((term) => (
-                  <li key={term} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-0.5 shrink-0"><Check /></span>{term}</li>
-                ))}
-              </ul>
-            </div>
-          </>
-        )}
-
-        {/* A LA CARTE */}
-        <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight mt-14 mb-2">Or buy one piece at a time</h3>
-        <p className="text-sm mb-5 max-w-2xl" style={{ color: MUTED }}>
-          Smaller items stay available on their own. Packages are the better value when you want a goal handled
-          month after month; these are for a single push or a single surface.
-        </p>
-        <div className="overflow-x-auto rounded-2xl border bg-white shadow-sm" style={{ borderColor: BORDER }}>
-          <table className="w-full text-sm min-w-[640px]">
-            <thead>
-              <tr className="text-left" style={{ background: MINT_BG }}>
-                <th className="px-5 py-3.5 font-bold">Item</th>
-                <th className="px-5 py-3.5 font-bold">Price</th>
-                <th className="px-5 py-3.5 font-bold">What it is</th>
-                <th className="px-5 py-3.5 font-bold"></th>
-              </tr>
-            </thead>
-            <tbody>
-              {[
-                ["Free business listing", "Free", "Directory listing, event submissions, and eligibility for the five-business rotating Spotlight. Appearances are not guaranteed.", "free"],
-                ["Gist Board post", "$5 / week", "One short classified post. It runs in every issue sent while it is live, weekends included, and stays on the Board page for its run.", "board"],
-                ["Premium Directory Placement", "$20 / month", "Your listing in the featured group at the top of the Partners directory, above standard listings. Per city, unlimited spots.", "premium"],
-                ["Starred Community Partners", "$40 / month", "Your listing pinned atop the Community Partners block in every issue. Only five spots per city.", "starred"],
-                ["Welcome Offer Wall", "$20 / month", "One active offer shown to new Decatur subscribers after signup. Not shown to the whole list. Decatur only, by application.", "offer_wall"],
-                ["Solo Community Partner Spotlight", "$10 / issue", "Your Community Partner listing spotlighted on its own in one issue, with your message and one tracked link. One per issue, Decatur, by application.", "compact_single"],
-                ["Single Featured Ad", "$25 / issue", "One featured block after the introduction, up to 70 words, one image or logo, one call to action. One per issue, Decatur, by application.", "featured_single"],
-                ["7-Issue Featured Campaign", market === "effingham" ? "$99" : "$150", market === "effingham" ? "One featured promotion in each of seven consecutive daily Effingham issues, weekends included." : "One featured promotion in each of seven consecutive daily Decatur issues, weekends included.", "campaign"],
-              ].filter(([, , , action]) => market !== "effingham" || !["offer_wall", "compact_single", "featured_single"].includes(action)).map(([name, price, desc, action]) => (
-                <tr key={name} className="border-t" style={{ borderColor: BORDER }}>
-                  <td className="px-5 py-3.5 font-semibold">{name}</td>
-                  <td className="px-5 py-3.5 whitespace-nowrap" style={{ color: PINE }}>{price}</td>
-                  <td className="px-5 py-3.5" style={{ color: MUTED }}>{desc}</td>
-                  <td className="px-5 py-3.5 whitespace-nowrap">
-                    {action === "board" ? (
-                      <Link href="/board/post" className="font-semibold text-sm hover:underline" style={{ color: PINE_DARK }}>Post to the Board</Link>
-                    ) : action === "campaign" ? (
-                      <Link href={campaignHref()} className="font-semibold text-sm hover:underline" style={{ color: PINE_DARK }}>Plan a campaign</Link>
-                    ) : action === "free" || action === "premium" || action === "starred" ? (
-                      <button onClick={() => scrollToId("free-signup")} className="font-semibold text-sm hover:underline" style={{ color: PINE_DARK }}>Start with your email</button>
-                    ) : (
-                      <button
-                        onClick={() => { setInterest("package"); setSelectedPackage(action); setMarket("decatur"); scrollToId("get-started"); }}
-                        className="font-semibold text-sm hover:underline"
-                        style={{ color: PINE_DARK }}
-                      >
-                        Apply
-                      </button>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {starredAvail && (
-          <p className="text-xs mt-3" style={{ color: MUTED }}>
-            Starred Community Partners in this city: {starredAvail.spotsLeft} of {starredAvail.spotsTotal} spots left.
-          </p>
-        )}
-        <p className="text-xs leading-relaxed mt-5" style={{ color: MUTED }}>
-          <strong style={{ color: INK }}>What is guaranteed?</strong> The placements described above, subject to
-          available dates and approved creative, not a fixed number of clicks, leads, or customers. Separate
-          products are not part of these packages: Dinner Club presenting sponsorship is $500 per event, community
-          postcard advertising is $350 per space, and Gist Deals is a $15 a year reader membership.
-        </p>
-      </section>
-
-      {/* PROOF */}
-      <section id="proof" className="scroll-mt-16" style={{ background: CREAM_DARK }}>
-        <div className="max-w-6xl mx-auto px-6 py-14 sm:py-20 grid lg:grid-cols-2 gap-10">
-          <div>
-            <Eyebrow>Local audience. Real response.</Eyebrow>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-4">Small-town focus.<br />Measurable activity.</h2>
-            <p className="leading-relaxed mb-5" style={{ color: MUTED }}>
-              The Gist doesn&apos;t promise the cheapest clicks on the internet. We offer repeated opportunities to get
-              in front of an audience that chooses to read local news and happenings.
-            </p>
-            <p className="text-sm font-semibold leading-relaxed">
-              {workspace.slug === "effingham"
-                ? <>Effingham: {formatCount(counts.effingham, countsExact)} subscriptions · 30-mile editorial radius</>
-                : <>Decatur: {formatCount(counts.decatur, countsExact)} subscriptions · 15-mile editorial radius</>}
-            </p>
-          </div>
-          <div>
-            <div className="grid grid-cols-2 gap-4 mb-4">
-              {[
-                ["15,679", "Recorded sponsored-placement impressions to date"],
-                ["272", "Clicks on sponsored placements to date"],
-                ["3.5%", "Historical click-through rate for Presenting placements"],
-                ["10 AM", "Daily delivery, Sunday through Saturday"],
-              ].map(([num, label]) => (
-                <div key={label} className="rounded-2xl bg-white border p-7 shadow-sm" style={{ borderColor: BORDER }}>
-                  <p className="text-3xl font-extrabold tracking-tight" style={{ color: PINE }}>{num}</p>
-                  <p className="text-[13px] mt-1" style={{ color: MUTED }}>{label}</p>
-                </div>
-              ))}
-            </div>
-            <div className="rounded-2xl p-6 text-white" style={{ background: PINE_DARK }}>
-              <p className="text-[11px] font-bold tracking-[0.18em] mb-2 text-green-400">REAL HISTORICAL EXAMPLE</p>
-              <h3 className="font-extrabold text-lg leading-snug mb-2">Recent five-issue Presenting runs delivered roughly 1,200 impressions and over 30 clicks each.</h3>
-              <p className="text-[13px] leading-relaxed text-green-200">
-                These results reflect the previous five-issue format, not a forecast for the new seven-issue campaign.
-                Sponsorship results vary by offer, creative and business.
-              </p>
-            </div>
-            <p className="text-[11px] leading-relaxed mt-3" style={{ color: MUTED }}>
-              Source: The Gist&apos;s own historical reporting. Open rates and email impressions can be affected by mail
-              privacy features; customer actions are more useful when measuring return on investment. No clicks or leads are guaranteed.
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* WHY */}
-      <section className="max-w-6xl mx-auto px-6 py-14 sm:py-20">
-        <Eyebrow>Why local businesses choose The Gist</Eyebrow>
-        <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-3">More than a banner ad.</h2>
-        <p className="leading-relaxed mb-8 max-w-2xl" style={{ color: MUTED }}>
-          When you&apos;re sponsoring local information people seek out, you&apos;re buying a different kind of opportunity
-          than a general social-media impression.
-        </p>
-        <div className="grid md:grid-cols-3 gap-4 mb-4">
-          {[
-            ["Geographic relevance", `Designed around the community near ${workspace.area}, with local editorial coverage rather than broad national reach.`],
-            ["Repeated visibility", "Readers can encounter your brand over successive daily issues instead of only during an isolated campaign impression."],
-            ["Something to measure", "Track clicks to an offer, registration, quote request or product page. Connect follow-through tracking to assess genuine business results."],
-          ].map(([title, body]) => (
-            <div key={title} className="rounded-2xl border bg-white p-7 shadow-sm" style={{ borderColor: BORDER }}>
-              <h3 className="font-extrabold mb-2">{title}</h3>
-              <p className="text-sm leading-relaxed" style={{ color: MUTED }}>{body}</p>
-            </div>
-          ))}
-        </div>
-        <div className="rounded-2xl p-5 sm:p-6 border-l-4" style={{ background: MINT_BG, borderColor: PINE }}>
-          <p className="text-sm leading-relaxed">
-            <strong>&ldquo;Wouldn&apos;t Facebook or Instagram ads be cheaper?&rdquo;</strong> They may be, especially if your
-            goal is high-volume, low-cost website traffic. The Gist is different: a consistent local-news context and
-            recurring brand visibility. Businesses can use both; compare actual leads or customers, not only clicks.
-          </p>
-        </div>
-      </section>
-
-      {/* FAQ */}
-      <section id="faq" className="scroll-mt-16" style={{ background: MINT_BG }}>
-        <div className="max-w-6xl mx-auto px-6 py-14 sm:py-20 grid lg:grid-cols-[1fr_1.4fr] gap-10">
-          <div>
-            <Eyebrow>Straight answers</Eyebrow>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-3">Good questions, answered.</h2>
-            <p style={{ color: MUTED }}>No confusing packages or fine-print surprises. Here&apos;s how the opportunities work.</p>
-            <p className="mt-5 text-sm" style={{ color: MUTED }}>
-              Questions first?{" "}
-              <Link href="/book" className="font-semibold underline hover:opacity-80" style={{ color: PINE }}>
-                Book a 30-minute call with Chad
-              </Link>
-            </p>
-          </div>
-          <div className="space-y-3">
-            {FAQS.map((f, i) => (
-              <div key={f.q} className="rounded-2xl bg-white border overflow-hidden" style={{ borderColor: BORDER }}>
-                <button onClick={() => setOpenFaq(openFaq === i ? null : i)} className="w-full flex items-center justify-between gap-4 text-left px-5 py-4 font-semibold text-sm sm:text-[15px]">
-                  {f.q}
-                  <span className="text-lg leading-none shrink-0" style={{ color: PINE }}>{openFaq === i ? "−" : "+"}</span>
-                </button>
-                {openFaq === i && (
-                  <p className="px-5 pb-5 text-sm leading-relaxed" style={{ color: MUTED }}>{f.a}</p>
-                )}
-              </div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* BOTTOM FORM */}
-      <section id="get-started" className="scroll-mt-16" style={{ background: PINE_DEEP }}>
-        <div className="max-w-6xl mx-auto px-6 py-14 sm:py-20 grid lg:grid-cols-2 gap-10 items-start">
-          <div className="text-white">
-            <Eyebrow light>Let&apos;s get your business seen</Eyebrow>
-            <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight leading-tight mb-4">Start free. Stand out when you&apos;re ready.</h2>
-            <p className="leading-relaxed mb-6 text-green-200">
-              Tell us a little about your business. Start with your free listing, apply for a monthly package, or plan a seven-issue promotion.
-            </p>
-            <ul className="space-y-2.5 text-sm">
-              {["One place for free listings and paid sponsorship", workspace.slug === "effingham" ? "Effingham options, kept separate from Decatur packages" : "Decatur packages, priced for the Decatur audience", "Local promotion with clear deliverables"].map((item) => (
-                <li key={item} className="flex gap-2.5"><span className="mt-0.5 shrink-0" style={{ color: "#4ade80" }}><Check /></span>{item}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-xl shadow-gray-900/10">
+  const leadCard = (
+    <div className="rounded-3xl bg-white p-6 sm:p-8 shadow-xl shadow-gray-900/10">
             {leadDone ? (
               <div className="text-center py-8">
                 <div className="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: MINT_BG, color: PINE }}>
@@ -1261,7 +861,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                     ["package", "Package"],
                     ["campaign", "7-issue ad"],
                     ["partner", "Partnership"],
-                  ] as [Interest, string][]).filter(([value]) => workspace.slug === "decatur" || value !== "package").map(([value, label]) => (
+                  ] as [Interest, string][]).filter(([value]) => (workspace.slug === "decatur" && market === "decatur") || value !== "package").map(([value, label]) => (
                     <button
                       key={value}
                       type="button"
@@ -1331,7 +931,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                       </select>
                     </div>
                   </div>
-                  {interest === "package" && (
+                  {(interest === "package" && market === "decatur") && (
                     <>
                       <div>
                         <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Package</label>
@@ -1385,7 +985,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                   <p className="text-xs leading-relaxed" style={{ color: MUTED }}>
                     {interest === "free"
                       ? "A free listing does not require a purchase. Free profiles and event submissions are subject to local eligibility and review."
-                      : interest === "package"
+                      : (interest === "package" && market === "decatur")
                         ? "Packages are Decatur only and start by application. We check the placement calendar and category before accepting payment. Paid in advance per calendar month; cancel before renewal."
                         : interest === "campaign"
                           ? "A 7-issue campaign includes seven consecutive daily newsletters, weekends included. Placement availability and creative are confirmed before purchase."
@@ -1397,7 +997,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                       ? "One moment…"
                       : interest === "free"
                         ? <>Start my free listing <Arrow /></>
-                        : interest === "package"
+                        : (interest === "package" && market === "decatur")
                         ? <>Send my application <Arrow /></>
                         : interest === "campaign"
                           ? <>Plan my 7-issue campaign <Arrow /></>
@@ -1407,21 +1007,542 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                 )}
               </>
             )}
-          </div>
+    </div>
+  );
+
+  const packageLines: Record<string, string[]> = {
+    local_visibility: [
+      "Your listing spotlighted on its own in the newsletter, 4 times a month",
+      "A premium spot at the top of the directory",
+      "A welcome offer shown to new subscribers",
+      "We tidy up one message from you",
+      "A plain report: when it ran, what got clicked",
+    ],
+    customer_action: [
+      "4 featured ads, right after the morning hello",
+      "Your listing spotlighted on its own, 4 times a month",
+      "Premium directory spot and a welcome offer",
+      "We help shape one clear offer, in two versions",
+      "Click and action tracking, agreed up front",
+    ],
+    presenting_partner: [
+      "8 featured ads, right after the morning hello",
+      "Your listing spotlighted on its own, 4 times a month",
+      "Starred in every single issue, one of five spots",
+      "Up to two campaigns, refreshed twice a month",
+      "A 20 minute check-in with Chad every month",
+    ],
+  };
+  const packageGoals: Record<string, string> = {
+    local_visibility: "I want people to remember we exist.",
+    customer_action: "I want people to book, buy, or stop in.",
+    presenting_partner: "I want to be part of the morning routine.",
+  };
+
+  const alaCarte: [string, string, string, string][] = [
+    ["Free business listing", "Free", "Your own directory page, event submissions, and a place in the rotating Spotlight pool. Appearances are not guaranteed.", "free"],
+    ["Gist Board post", "$5 / week", "One short post that runs in every issue while it is live, weekends included.", "board"],
+    ["Premium Directory Placement", "$20 / month", "Your listing in the featured group at the top of the directory, above the standard listings.", "premium"],
+    ["Starred Community Partners", "$40 / month", "Your listing pinned in the Community Partners block in every issue. Five spots per city, that is it.", "starred"],
+    ["Welcome Offer Wall", "$20 / month", "One offer shown to new Decatur subscribers right after they sign up. Not sent to the whole list.", "offer_wall"],
+    ["Solo Community Partner Spotlight", "$10 / issue", "Your Community Partner listing spotlighted on its own in one issue, with your message and one tracked link.", "compact_single"],
+    ["Single Featured Ad", "$25 / issue", "One featured block right after the intro. Up to 70 words, one image or logo, one call to action.", "featured_single"],
+    ["7-Issue Featured Campaign", market === "effingham" ? "$99" : "$150", `One featured promotion in seven straight daily ${market === "effingham" ? "Effingham" : "Decatur"} issues, weekends included.`, "campaign"],
+  ];
+
+  function alaCarteAction(action: string) {
+    if (action === "board") return <Link href="/board/post" className="font-bold text-sm hover:underline whitespace-nowrap" style={{ color: PINE_DARK }}>Post to the Board</Link>;
+    if (action === "campaign") return <Link href={campaignHref()} className="font-bold text-sm hover:underline whitespace-nowrap" style={{ color: PINE_DARK }}>Plan a campaign</Link>;
+    if (action === "free" || action === "premium" || action === "starred")
+      return <Link href="/free-listing" className="font-bold text-sm hover:underline whitespace-nowrap" style={{ color: PINE_DARK }}>Start free</Link>;
+    return (
+      <button onClick={() => { setInterest("package"); setSelectedPackage(action); setMarket("decatur"); scrollToId("get-started"); }} className="font-bold text-sm hover:underline whitespace-nowrap" style={{ color: PINE_DARK }}>
+        Apply
+      </button>
+    );
+  }
+
+  const faqSection = (faqs: { q: string; a: string }[]) => (
+    <section id="faq" className="scroll-mt-16" style={{ background: MINT_BG }}>
+      <div className="max-w-6xl mx-auto px-6 py-16 sm:py-24 grid lg:grid-cols-[1fr_1.4fr] gap-10">
+        <div>
+          <Sticker rotate="-2deg">Straight answers</Sticker>
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-4">Good questions.<br />Plain answers.</h2>
+          <p className="leading-relaxed" style={{ color: MUTED }}>No fine print games. If you are still unsure, ask a human.</p>
+          <p className="mt-5 text-sm" style={{ color: MUTED }}>
+            <Link href="/book" className="font-bold underline underline-offset-2 hover:opacity-80" style={{ color: PINE }}>
+              Book a 30-minute call with Chad
+            </Link>
+          </p>
         </div>
-        <div className="border-t" style={{ borderColor: "rgba(255,255,255,0.14)" }}>
-          <div className="max-w-6xl mx-auto px-6 py-6 flex flex-wrap items-center justify-between gap-4">
-            <p className="text-white font-extrabold text-lg">The Gist <span className="block text-xs font-normal text-green-200/70">Local news, events and businesses in {workspace.area}.</span></p>
-            <div className="flex gap-5 text-sm text-green-200">
-              <button onClick={() => scrollToId("free")} className="hover:underline">Free marketing</button>
-              <button onClick={() => scrollToId("sponsorships")} className="hover:underline">Sponsorships</button>
-              <button onClick={() => scrollToId("proof")} className="hover:underline">Audience</button>
-              <button onClick={() => scrollToId("faq")} className="hover:underline">FAQs</button>
+        <div className="space-y-3">
+          {faqs.map((f, i) => (
+            <div key={f.q} className="rounded-2xl bg-white border overflow-hidden" style={{ borderColor: BORDER }}>
+              <button onClick={() => setOpenFaq(openFaq === i ? null : i)} className="w-full flex items-center justify-between gap-4 text-left px-5 py-4 font-bold text-sm sm:text-base">
+                {f.q}
+                <span className="text-xl leading-none shrink-0" style={{ color: PINE }}>{openFaq === i ? "-" : "+"}</span>
+              </button>
+              {openFaq === i && <p className="px-5 pb-5 text-sm leading-relaxed" style={{ color: MUTED }}>{f.a}</p>}
             </div>
-            <p className="text-xs text-green-200/60">© 2026 The Gist.</p>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+
+  const footer = (
+    <div className="border-t" style={{ borderColor: "rgba(255,255,255,0.14)" }}>
+      <div className="max-w-6xl mx-auto px-6 py-6 flex flex-wrap items-center justify-between gap-4">
+        <p className="text-white font-extrabold text-lg">The Gist <span className="block text-xs font-normal text-green-200/70">Local news, events and businesses in {workspace.area}.</span></p>
+        <div className="flex flex-wrap gap-5 text-sm text-green-200">
+          <Link href="/free-listing" className="hover:underline">Free listing</Link>
+          <Link href="/sponsor" className="hover:underline">Paid packages</Link>
+          <Link href="/partners" className="hover:underline">Directory</Link>
+          <button onClick={() => scrollToId("faq")} className="hover:underline">FAQs</button>
+        </div>
+        <p className="text-xs text-green-200/60">© 2026 The Gist.</p>
+      </div>
+    </div>
+  );
+
+  if (variant === "free") {
+    return (
+      <div style={{ background: CREAM, color: INK }} className="font-sans pb-24 lg:pb-0">
+        <div className="text-center px-4 py-2.5 text-[13px]" style={{ background: PINE_DEEP, color: "#f0fdf4" }}>
+          Want guaranteed spots in the newsletter instead?{" "}
+          <Link href="/sponsor" className="font-bold underline underline-offset-2" style={{ color: "#86efac" }}>
+            {isEffinghamSite ? "See paid options" : "See the paid packages"}
+          </Link>
+        </div>
+
+        <section className="max-w-6xl mx-auto px-6 pt-12 sm:pt-20 pb-16">
+          <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-12 items-start">
+            <div>
+              <Sticker rotate="-2deg">Free for local businesses</Sticker>
+              <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.02] mt-6 mb-6">
+                Get your business in front of {cityName} neighbors. <Highlight>For free.</Highlight>
+              </h1>
+              <p className="text-lg leading-relaxed mb-8 max-w-xl" style={{ color: MUTED }}>
+                Claim your free Community Partner listing and your own page in the {cityName} directory.
+                No credit card. No catch. It takes about a minute, and we can pull most of it from your website for you.
+              </p>
+              <div className="space-y-4 text-base leading-relaxed max-w-xl mb-10">
+                <p><strong>Your own directory page.</strong> Photos, hours, what you offer, and a link people can share.</p>
+                <p><strong>A shot at the Spotlight.</strong> Free listings rotate through the newsletter Spotlight. Not guaranteed, but it is real exposure for zero dollars.</p>
+                <p><strong>Share your events.</strong> Send us what is happening and we will consider it for the calendar and the newsletter.</p>
+              </div>
+              <p className="text-base leading-relaxed max-w-xl rounded-2xl bg-white border p-5" style={{ borderColor: BORDER }}>
+                <strong>{formatCount(cityCount, countsExact)} {cityName} neighbors</strong> get The Gist in their inbox,
+                and about <strong>36 out of every 100</strong> open a typical issue. Your listing puts you where they already look.
+              </p>
+            </div>
+            <div className="lg:sticky lg:top-24">{freeSignupCard}</div>
+          </div>
+        </section>
+
+        <section className="bg-white border-y" style={{ borderColor: BORDER }}>
+          <div className="max-w-6xl mx-auto px-6 py-16 sm:py-24 grid lg:grid-cols-2 gap-12 items-center">
+            <div className="relative max-w-md mx-auto w-full" style={{ transform: "rotate(-1.5deg)" }}>
+              <div className="rounded-3xl border bg-white shadow-xl shadow-gray-900/10 overflow-hidden" style={{ borderColor: BORDER }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/sample-listing/cover.jpg" alt="Sample Community Partner listing cover photo" className="w-full h-44 object-cover" />
+                <div className="p-6">
+                  <p className="text-[11px] font-bold tracking-[0.16em] uppercase mb-1" style={{ color: PINE }}>Food and drink</p>
+                  <h3 className="text-xl font-extrabold mb-2">Prairie Street Bakery and Cafe</h3>
+                  <p className="text-sm leading-relaxed mb-4" style={{ color: MUTED }}>Fresh bread, pastries, and coffee, baked in-house every morning.</p>
+                  <p className="text-sm"><span className="font-bold">Open today</span> <span style={{ color: MUTED }}>until 3 PM</span></p>
+                </div>
+              </div>
+              <div className="absolute -top-3 -right-2"><Sticker rotate="4deg" tone="amber">Sample listing</Sticker></div>
+            </div>
+            <div>
+              <Sticker rotate="1.5deg">See what yours could look like</Sticker>
+              <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-5">A real page for your business, not just a name on a list.</h2>
+              <p className="text-lg leading-relaxed mb-7" style={{ color: MUTED }}>
+                Add photos, your story, hours, offerings, and a current offer. When a neighbor searches the directory,
+                this is what they find.
+              </p>
+              <div className="flex flex-wrap gap-3">
+                <Link href="/partners/sample-listing" className="px-5 py-3 rounded-xl text-white font-bold text-sm inline-flex items-center gap-2 hover:opacity-90" style={{ background: PINE_DARK }}>
+                  See the sample listing <Arrow />
+                </Link>
+                <button onClick={() => scrollToId("free-signup")} className="px-5 py-3 rounded-xl font-bold text-sm border bg-white hover:opacity-80" style={{ borderColor: BORDER }}>
+                  Claim mine, free
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section className="max-w-6xl mx-auto px-6 py-16 sm:py-24">
+          <Sticker rotate="-1.5deg">What happens next</Sticker>
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-12 max-w-2xl">Three steps and you are in.</h2>
+          <div className="grid md:grid-cols-3 gap-10">
+            {[
+              ["1", "Tell us who you are", "Start with your email. If you are already listed, we send your portal link instead of making you redo anything."],
+              ["2", "We build your page", "Give us your website and we pull your details, hours, and logo. Check it over, tweak anything, done."],
+              ["3", "Neighbors find you", "Your page goes live in the directory, you join the rotating Spotlight pool, and you can share events anytime."],
+            ].map(([num, title, body]) => (
+              <div key={num}>
+                <p className="text-6xl font-extrabold mb-3" style={{ color: PINE }}>{num}</p>
+                <h3 className="text-xl font-extrabold mb-2">{title}</h3>
+                <p className="leading-relaxed" style={{ color: MUTED }}>{body}</p>
+              </div>
+            ))}
+          </div>
+          {!isEffinghamSite && (
+            <figure className="mt-16 max-w-3xl" style={{ transform: "rotate(-1deg)" }}>
+              <div className="bg-white p-3 pb-4 rounded-2xl shadow-xl shadow-gray-900/10 border" style={{ borderColor: BORDER }}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/partner/dinner-club.jpg" alt="Neighbors at the first Gist Dinner Club in Decatur" className="w-full rounded-xl object-cover" />
+                <figcaption className="text-sm pt-3 px-1" style={{ color: MUTED }}>
+                  The first Gist Dinner Club, December 2026. These are the neighbors reading every morning.
+                </figcaption>
+              </div>
+            </figure>
+          )}
+        </section>
+
+        <section style={{ background: PINE_DEEP }}>
+          <div className="max-w-6xl mx-auto px-6 py-16 sm:py-24 grid lg:grid-cols-2 gap-12 items-center">
+            <div className="text-white">
+              <Sticker rotate="-2deg" tone="light">Only if you want more</Sticker>
+              <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-5">
+                {isEffinghamSite ? "Want a guaranteed spot?" : "Free is the start. Packages do the heavy lifting."}
+              </h2>
+              <p className="text-lg leading-relaxed text-green-200 mb-8 max-w-lg">
+                {isEffinghamSite
+                  ? "Packages are launching in Decatur first. In Effingham you can still grab a guaranteed spot with the options on the right, priced for Effingham."
+                  : "When you want guaranteed spots in the newsletter, not just a chance at the Spotlight, pick a goal and we handle the placements."}
+              </p>
+              <Link href="/sponsor" className="inline-flex items-center gap-2 bg-white font-bold px-6 py-3.5 rounded-xl text-sm hover:bg-green-50" style={{ color: PINE_DARK }}>
+                {isEffinghamSite ? "See paid options" : "See the packages"} <Arrow />
+              </Link>
+            </div>
+            <div className="space-y-3">
+              {(isEffinghamSite
+                ? [
+                    ["Premium Directory Placement", "$20/mo", "Featured group at the top of the directory."],
+                    ["Starred Community Partners", "$40/mo", "In every issue. Five spots per city."],
+                    ["7-Issue Featured Campaign", "$99", "Seven straight daily Effingham issues."],
+                  ]
+                : PACKAGES.map((pkg) => [pkg.name, `$${pkg.priceCents / 100}/mo`, packageGoals[pkg.key]] as [string, string, string])
+              ).map(([name, price, desc]) => (
+                <Link key={name} href="/sponsor" className="flex items-center gap-4 bg-green-800 border border-green-700 rounded-2xl px-5 py-4 hover:border-green-400 transition-colors">
+                  <div className="flex-1 min-w-0">
+                    <p className="text-white font-bold">{name}</p>
+                    <p className="text-green-300 text-sm mt-0.5">{desc}</p>
+                  </div>
+                  <span className="text-green-300 font-extrabold shrink-0">{price}</span>
+                </Link>
+              ))}
+            </div>
+          </div>
+          {footer}
+        </section>
+
+        {faqSection(FREE_FAQS)}
+
+        <section className="max-w-6xl mx-auto px-6 py-16 sm:py-24 text-center">
+          <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mb-5">Your neighbors are already reading.<br />Make sure they can find you.</h2>
+          <button onClick={() => scrollToId("free-signup")} className="px-6 py-3.5 rounded-xl text-white font-bold text-sm inline-flex items-center gap-2 hover:opacity-90" style={{ background: PINE_DARK }}>
+            Get my free listing <Arrow />
+          </button>
+        </section>
+
+        <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden px-4 pb-4 pt-2" style={{ background: "linear-gradient(to top, rgba(242,246,241,0.97) 70%, transparent)" }}>
+          <button onClick={() => scrollToId("free-signup")} className="w-full py-3.5 rounded-xl text-white font-bold text-sm shadow-lg" style={{ background: PINE_DARK }}>
+            Get my free listing
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ background: CREAM, color: INK }} className="font-sans pb-24 lg:pb-0">
+      <div className="text-center px-4 py-2.5 text-[13px]" style={{ background: PINE_DEEP, color: "#f0fdf4" }}>
+        Just want the free listing?{" "}
+        <Link href="/free-listing" className="font-bold underline underline-offset-2" style={{ color: "#86efac" }}>
+          Get listed for free
+        </Link>
+      </div>
+
+      <section className="max-w-6xl mx-auto px-6 pt-12 sm:pt-20 pb-16">
+        <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-12 items-center">
+          <div>
+            <Sticker rotate="-2deg">For {cityName} businesses</Sticker>
+            <h1 className="text-4xl sm:text-6xl font-extrabold tracking-tight leading-[1.02] mt-6 mb-6">
+              Your <Highlight>neighbors</Highlight> read The Gist every morning.
+            </h1>
+            <p className="text-lg leading-relaxed mb-8 max-w-xl" style={{ color: MUTED }}>
+              {isEffinghamSite
+                ? "Put your business in the email they actually open. Packages are launching in Decatur first, and Effingham has its own guaranteed spots below."
+                : "Put your business in the email they actually open. Pick a goal, apply in two minutes, and we handle the placements, the creative help, and the reporting."}
+            </p>
+            <div className="flex flex-wrap items-center gap-3 mb-10">
+              <button onClick={() => scrollToId("sponsorships")} className="px-6 py-3.5 rounded-xl text-white font-bold text-sm inline-flex items-center gap-2 hover:opacity-90" style={{ background: PINE_DARK }}>
+                {isEffinghamSite ? "See your options" : "See the packages"} <Arrow />
+              </button>
+              <Link href="/free-listing" className="px-5 py-3.5 rounded-xl font-bold text-sm border bg-white hover:opacity-80" style={{ borderColor: BORDER }}>
+                Just want the free listing?
+              </Link>
+            </div>
+            <div className="space-y-3 text-base leading-relaxed max-w-xl">
+              <p><strong>{formatCount(cityCount, countsExact)} {cityName} neighbors</strong> subscribe to The Gist.</p>
+              <p>About <strong>36 out of every 100</strong> open a typical issue. That is a habit, not a scroll-by.</p>
+              <p>It lands <strong>every day at 10 AM</strong>, weekends included, so your name keeps showing up.</p>
+            </div>
+          </div>
+          <div className="relative">
+            {!isEffinghamSite ? (
+              <>
+                <figure style={{ transform: "rotate(-1.5deg)" }}>
+                  <div className="bg-white p-3 pb-4 rounded-2xl shadow-xl shadow-gray-900/10 border" style={{ borderColor: BORDER }}>
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img src="/partner/dinner-club.jpg" alt="Neighbors at the first Gist Dinner Club in Decatur" className="w-full rounded-xl object-cover" />
+                    <figcaption className="text-sm pt-3 px-1" style={{ color: MUTED }}>
+                      The first Gist Dinner Club, December 2026. Real neighbors, real tables.
+                    </figcaption>
+                  </div>
+                </figure>
+                <div className="absolute -top-3 -left-2"><Sticker rotate="-5deg" tone="amber">{formatCount(cityCount, countsExact)} local readers</Sticker></div>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src="/partner/lake-decatur.jpg" alt="The Gist Decatur daily news graphic over Lake Decatur" className="hidden sm:block absolute -bottom-10 -left-8 w-32 rounded-xl shadow-xl border-4 border-white" style={{ transform: "rotate(4deg)" }} />
+              </>
+            ) : (
+              <div className="rounded-3xl text-white p-8 sm:p-10" style={{ background: PINE_DEEP, transform: "rotate(-1deg)" }}>
+                <Sticker rotate="-3deg" tone="amber">{formatCount(cityCount, countsExact)} local readers</Sticker>
+                <p className="text-2xl sm:text-3xl font-extrabold leading-snug mt-6 mb-4">A local email, written for {cityName}, read at kitchen tables every morning.</p>
+                <p className="text-green-200 leading-relaxed">No national noise. Just the news, events, and businesses around here, including yours when you grab a spot.</p>
+              </div>
+            )}
           </div>
         </div>
       </section>
+
+      <section id="sponsorships" className="max-w-6xl mx-auto px-6 py-16 sm:py-24 scroll-mt-16">
+        <div className="flex flex-wrap items-end justify-between gap-6 mb-12">
+          <div className="max-w-2xl">
+            <Sticker rotate="-1.5deg">{market === "decatur" ? "Monthly packages" : "Effingham options"}</Sticker>
+            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-4">
+              {market === "decatur" ? <>Pick the goal.<br />We handle the rest.</> : <>Packages start in Decatur.<br />Effingham, you are up next.</>}
+            </h2>
+            <p className="text-lg leading-relaxed" style={{ color: MUTED }}>
+              {market === "decatur"
+                ? "Three simple plans, priced for the Decatur audience. Apply first, pay only after we confirm your dates. No self-serve checkout, no surprises."
+                : "Monthly packages are launching in Decatur first, with Effingham pricing kept separate. Until they open here, these guaranteed spots are yours to grab."}
+            </p>
+          </div>
+          <div>
+            <div className="inline-flex rounded-full border p-1 bg-white" style={{ borderColor: BORDER }}>
+              {(["decatur", "effingham"] as Market[]).map((m) => (
+                <button key={m} onClick={() => setMarket(m)} className="px-4 py-2 rounded-full text-sm font-bold transition-colors"
+                  style={market === m ? { background: PINE_DARK, color: "#fff" } : { color: MUTED }}>
+                  {m === "decatur" ? "Decatur" : "Effingham"}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs mt-2 text-right" style={{ color: MUTED }}>{marketLine[market]}</p>
+          </div>
+        </div>
+
+        {market !== "decatur" ? (
+          <div className="rounded-3xl border bg-white p-8 sm:p-10 shadow-sm max-w-3xl" style={{ borderColor: BORDER }}>
+            <h3 className="text-2xl sm:text-3xl font-extrabold mb-3">Want Effingham packages when they open?</h3>
+            <p className="leading-relaxed mb-6" style={{ color: MUTED }}>
+              Start with your free listing today, then tell us you want in. Effingham businesses can also use Premium
+              Directory Placement at $20/month, Starred Community Partners at $40/month, or a 7-Issue Featured
+              Campaign at $99 right now. See the full list below.
+            </p>
+            <div className="flex flex-wrap gap-3">
+              <Link href="/free-listing" className="px-5 py-3 rounded-xl text-white font-bold text-sm hover:opacity-90" style={{ background: PINE_DARK }}>Start with the free listing</Link>
+              <button onClick={() => { setInterest("campaign"); scrollToId("get-started"); }} className="px-5 py-3 rounded-xl font-bold text-sm border bg-white hover:opacity-80" style={{ borderColor: BORDER }}>Talk to us about Effingham</button>
+            </div>
+          </div>
+        ) : (
+          <div className="grid lg:grid-cols-3 gap-6 items-stretch">
+            {PACKAGES.map((pkg) => (
+              <div key={pkg.key} className="relative rounded-3xl border bg-white p-7 sm:p-8 flex flex-col"
+                style={{
+                  borderColor: pkg.recommended ? PINE : BORDER,
+                  borderWidth: pkg.recommended ? 2 : 1,
+                  boxShadow: pkg.recommended ? "0 24px 48px rgba(20,83,45,0.14)" : "0 4px 16px rgba(17,24,39,0.05)",
+                  transform: pkg.recommended ? "rotate(-0.6deg)" : undefined,
+                }}>
+                {pkg.badge && (
+                  <div className="absolute -top-3 left-6"><Sticker rotate="-3deg" tone={pkg.recommended ? "amber" : "green"}>{pkg.recommended ? "Start here" : pkg.badge}</Sticker></div>
+                )}
+                <p className="text-base font-bold leading-snug mt-2 mb-4" style={{ color: PINE }}>&ldquo;{packageGoals[pkg.key]}&rdquo;</p>
+                <h3 className="text-2xl font-extrabold mb-1">{pkg.name}</h3>
+                <p className="mb-5"><span className="text-5xl font-extrabold tracking-tight">${pkg.priceCents / 100}</span> <span style={{ color: MUTED }}>/ month</span></p>
+                <ul className="space-y-3 text-[15px] leading-relaxed flex-1 mb-8">
+                  {packageLines[pkg.key].map((item) => (
+                    <li key={item} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-1 shrink-0"><Check className="w-4 h-4" /></span>{item}</li>
+                  ))}
+                </ul>
+                <button onClick={() => { setInterest("package"); setSelectedPackage(pkg.key); setMarket("decatur"); scrollToId("get-started"); }}
+                  className="block w-full text-center py-3.5 rounded-xl text-white font-bold text-sm hover:opacity-90"
+                  style={{ background: pkg.recommended ? PINE : PINE_DARK }}>
+                  Apply for {pkg.name}
+                </button>
+                <p className="text-xs text-center mt-3" style={{ color: MUTED }}>Apply first. Pay after we confirm your dates.</p>
+              </div>
+            ))}
+          </div>
+        )}
+        {market === "decatur" && (
+          <p className="text-sm mt-8 max-w-3xl leading-relaxed" style={{ color: MUTED }}>
+            Every package keeps your free listing and adds a Premium Directory spot. When you have a suitable offer,
+            we also add a Welcome Offer Wall listing shown to new subscribers after signup.
+          </p>
+        )}
+      </section>
+
+      {market === "decatur" && (
+        <section className="bg-white border-y" style={{ borderColor: BORDER }}>
+          <div className="max-w-6xl mx-auto px-6 py-16 sm:py-24 grid lg:grid-cols-[1fr_1.1fr] gap-12 items-start">
+            <div className="lg:sticky lg:top-24">
+              <Sticker rotate="1.5deg">See it in the issue</Sticker>
+              <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-6">Here is where your business shows up.</h2>
+              <div className="space-y-5 text-base leading-relaxed">
+                <p><strong>1. The featured ad</strong> sits right after the morning hello, before the news. One per issue, so it never fights for attention.</p>
+                <p><strong>2. The solo spotlight</strong> is your Community Partner listing spotlighted on its own, with your message and one tracked link.</p>
+                <p><strong>3. Starred partners</strong> sit in the Community Partners block in every issue. Presenting Partners are always there.</p>
+              </div>
+              <button onClick={() => scrollToId("get-started")} className="mt-8 px-6 py-3.5 rounded-xl text-white font-bold text-sm inline-flex items-center gap-2 hover:opacity-90" style={{ background: PINE_DARK }}>
+                Apply for a package <Arrow />
+              </button>
+            </div>
+            <div className="relative max-w-xl mx-auto w-full" style={{ transform: "rotate(0.8deg)" }}>
+              <div className="absolute -top-3 -right-2 z-10"><Sticker rotate="4deg" tone="amber">Sample issue</Sticker></div>
+              <div className="rounded-3xl border shadow-xl shadow-gray-900/10 overflow-hidden" style={{ borderColor: BORDER, background: "#fffdf7" }}>
+                <div className="px-6 sm:px-8 pt-7 pb-5 border-b" style={{ borderColor: BORDER }}>
+                  <p className="text-2xl font-extrabold tracking-tight">The Gist <span style={{ color: PINE }}>Decatur</span></p>
+                  <p className="text-xs mt-1" style={{ color: MUTED }}>Tuesday morning. Coffee first, news second.</p>
+                  <p className="text-sm leading-relaxed mt-4">Good morning, Decatur. Here is what is happening around town today, plus one bakery worth your detour.</p>
+                </div>
+                <div className="px-6 sm:px-8 py-5">
+                  <p className="text-[10px] font-bold tracking-[0.18em] uppercase mb-2" style={{ color: MUTED }}>Advertisement</p>
+                  <div className="rounded-2xl border-2 p-5" style={{ borderColor: PINE, background: MINT_BG }}>
+                    <p className="font-extrabold text-lg leading-snug mb-1">Cinnamon rolls, still warm at 7 AM</p>
+                    <p className="text-sm leading-relaxed mb-3" style={{ color: MUTED }}>Prairie Street Bakery bakes in-house every morning. Order ahead and skip the line.</p>
+                    <span className="inline-block px-4 py-2 rounded-lg text-white text-sm font-bold" style={{ background: PINE }}>Order ahead</span>
+                  </div>
+                  <p className="text-[11px] font-bold mt-2" style={{ color: PINE }}>1. Featured ad, right after the intro</p>
+                </div>
+                <div className="px-6 sm:px-8 py-2 space-y-2">
+                  <p className="text-sm"><strong>City council</strong> <span style={{ color: MUTED }}>votes on the road plan tonight.</span></p>
+                  <p className="text-sm"><strong>This weekend</strong> <span style={{ color: MUTED }}>three markets, one parade, zero excuses.</span></p>
+                </div>
+                <div className="px-6 sm:px-8 py-5">
+                  <p className="text-[10px] font-bold tracking-[0.18em] uppercase mb-2" style={{ color: MUTED }}>Community Partner Spotlight</p>
+                  <div className="rounded-2xl border p-5 flex gap-4 items-start bg-white" style={{ borderColor: BORDER }}>
+                    <div className="w-12 h-12 rounded-xl shrink-0 flex items-center justify-center font-extrabold text-white" style={{ background: "#b45309" }}>PB</div>
+                    <div>
+                      <p className="font-extrabold">Prairie Street Bakery and Cafe</p>
+                      <p className="text-sm leading-relaxed" style={{ color: MUTED }}>Fresh bread and custom cakes, downtown. Day-old rack half price after 4 PM.</p>
+                      <span className="text-sm font-bold" style={{ color: PINE }}>See the menu</span>
+                    </div>
+                  </div>
+                  <p className="text-[11px] font-bold mt-2" style={{ color: PINE }}>2. Solo spotlight: your listing on its own</p>
+                </div>
+                <div className="px-6 sm:px-8 py-5 border-t" style={{ borderColor: BORDER, background: MINT_BG }}>
+                  <p className="text-[10px] font-bold tracking-[0.18em] uppercase mb-3" style={{ color: MUTED }}>Community Partners</p>
+                  <ul className="space-y-2 text-sm">
+                    <li className="flex items-center gap-2"><span style={{ color: "#b45309" }}>★</span><strong>Prairie Street Bakery and Cafe</strong><span style={{ color: MUTED }}>Starred, every issue</span></li>
+                    <li className="flex items-center gap-2"><span style={{ color: "#b45309" }}>★</span><span>Your business could sit here</span></li>
+                    <li className="flex items-center gap-2"><span style={{ color: MUTED }}>·</span><span style={{ color: MUTED }}>Rotating free listings</span></li>
+                  </ul>
+                  <p className="text-[11px] font-bold mt-3" style={{ color: PINE }}>3. Starred in the Community Partners block</p>
+                </div>
+              </div>
+              <p className="text-xs text-center mt-4" style={{ color: MUTED }}>Sample only. Prairie Street Bakery is fictional, the spots are real.</p>
+            </div>
+          </div>
+        </section>
+      )}
+
+      <section className="max-w-6xl mx-auto px-6 py-16 sm:py-24">
+        <Sticker rotate="-1.5deg">One piece at a time</Sticker>
+        <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-4">Or just buy the one thing you need.</h2>
+        <p className="text-lg leading-relaxed mb-10 max-w-2xl" style={{ color: MUTED }}>
+          Packages are the better deal when you want a goal handled month after month. These are for a single push.
+        </p>
+        <div className="rounded-3xl border bg-white shadow-sm divide-y" style={{ borderColor: BORDER }}>
+          {alaCarte
+            .filter(([, , , action]) => market !== "effingham" || !["offer_wall", "compact_single", "featured_single"].includes(action))
+            .map(([name, price, desc, action]) => (
+              <div key={name} className="flex flex-wrap items-center gap-x-6 gap-y-2 px-6 py-5" style={{ borderColor: BORDER }}>
+                <div className="flex-1 min-w-[220px]">
+                  <p className="font-extrabold">{name}</p>
+                  <p className="text-sm leading-relaxed mt-0.5" style={{ color: MUTED }}>{desc}</p>
+                </div>
+                <p className="font-extrabold whitespace-nowrap" style={{ color: PINE }}>{price}</p>
+                <div className="w-36 text-right">{alaCarteAction(action)}</div>
+              </div>
+            ))}
+        </div>
+        {starredAvail && (
+          <p className="text-sm mt-4" style={{ color: MUTED }}>
+            Starred spots in this city right now: <strong style={{ color: INK }}>{starredAvail.spotsLeft} of {starredAvail.spotsTotal} left.</strong>
+          </p>
+        )}
+        <p className="text-sm leading-relaxed mt-6 max-w-3xl" style={{ color: MUTED }}>
+          We guarantee the placements described here, on confirmed dates with approved creative. We do not guarantee
+          clicks, leads, or customers, and anyone who does is guessing with your money.
+        </p>
+
+        {market === "decatur" && (
+          <div className="mt-14 max-w-3xl">
+            <h3 className="text-2xl font-extrabold mb-4">The fine print, in plain English</h3>
+            <ul className="space-y-2.5 text-sm leading-relaxed" style={{ color: MUTED }}>
+              {PACKAGE_TERMS.map((term) => (
+                <li key={term} className="flex gap-2.5"><span className="mt-2 w-1.5 h-1.5 rounded-full shrink-0" style={{ background: PINE }} />{term}</li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </section>
+
+      {faqSection(PAID_FAQS)}
+
+      <section id="get-started" className="scroll-mt-16" style={{ background: PINE_DEEP }}>
+        <div className="max-w-6xl mx-auto px-6 py-16 sm:py-24 grid lg:grid-cols-2 gap-12 items-start">
+          <div className="text-white">
+            <Sticker rotate="-2deg" tone="light">Apply in two minutes</Sticker>
+            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-[1.05] mt-5 mb-5">
+              {isEffinghamSite ? "Tell us what you want to promote." : "Tell us your goal. We will check the calendar."}
+            </h2>
+            <p className="text-lg leading-relaxed text-green-200 mb-8 max-w-lg">
+              {isEffinghamSite
+                ? "Pick a campaign or a partnership, start with your email, and Chad replies personally. Already listed? You get your portal link instead of a form."
+                : "No payment now. Chad checks the placement calendar and your category first, then replies by email. Already listed? You get your portal link instead of a form."}
+            </p>
+            <div className="space-y-3 text-base">
+              <p>Nothing is charged when you apply.</p>
+              <p>We never sell a spot we do not have.</p>
+              <p>
+                Rather start free?{" "}
+                <Link href="/free-listing" className="font-bold underline underline-offset-2" style={{ color: "#86efac" }}>Get your free listing</Link>
+              </p>
+            </div>
+          </div>
+          {leadCard}
+        </div>
+        {footer}
+      </section>
+
+      <div className="fixed bottom-0 inset-x-0 z-40 lg:hidden px-4 pb-4 pt-2" style={{ background: "linear-gradient(to top, rgba(242,246,241,0.97) 70%, transparent)" }}>
+        <div className="flex gap-3">
+          <button onClick={() => scrollToId(market === "decatur" ? "get-started" : "sponsorships")} className="flex-1 py-3.5 rounded-xl text-white font-bold text-sm shadow-lg" style={{ background: PINE_DARK }}>
+            {market === "decatur" ? "Apply for a package" : "See your options"}
+          </button>
+          <Link href="/free-listing" className="flex-1 py-3.5 rounded-xl font-bold text-sm text-center border bg-white shadow-lg" style={{ borderColor: BORDER }}>
+            Free listing
+          </Link>
+        </div>
+      </div>
     </div>
   );
 }
