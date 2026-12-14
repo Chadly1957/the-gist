@@ -6,6 +6,7 @@ import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import { workspaceFetch } from "@/lib/workspace-client";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
 import { DIRECTORY_BADGES, slugifyBusiness } from "@/lib/directory-profile";
+import { PACKAGES, PACKAGE_TERMS } from "@/lib/packages";
 
 // Sponsorship landing page (October 2026 freemium restructure). Leads with
 // the free Business Directory listing: the signup form sits in the hero.
@@ -14,10 +15,9 @@ import { DIRECTORY_BADGES, slugifyBusiness } from "@/lib/directory-profile";
 // Presenting Partnership. Prices and market lines mirror the offer
 // config in lib/sponsor-weeks.ts (campaign) and the partnership brochure.
 type Market = "decatur" | "effingham" | "both";
-type Interest = "free" | "campaign" | "partner";
+type Interest = "free" | "campaign" | "partner" | "package";
 
 const CAMPAIGN_PRICE: Record<Market, number> = { decatur: 150, effingham: 99, both: 229 };
-const PARTNER_PRICE: Record<Market, number> = { decatur: 333, effingham: 333, both: 583 };
 export type AudienceCounts = { decatur: number; effingham: number; combined: number };
 
 // Conservative rounded fallbacks, used only if the live database count
@@ -69,7 +69,7 @@ function Eyebrow({ children, light = false }: { children: React.ReactNode; light
 const FAQS: { q: string; a: string }[] = [
   {
     q: "What is the difference between the free business directory and the Community Board?",
-    a: "The Business Directory is free for eligible businesses, and every listing also appears on our public Partners page for its city. The separate Community Board is a $5/week classified posting product for readers or businesses. A classified does not include guaranteed newsletter advertising.",
+    a: "The Business Directory is free for eligible businesses, and every listing also appears on our public Partners page for its city. The separate Community Board is a $5/week classified posting product for readers or businesses; a live Board post runs in every issue sent while it is live, weekends included, inside the shared Board block. It is not a dedicated ad placement.",
   },
   {
     q: "Is the business listing really free?",
@@ -80,20 +80,28 @@ const FAQS: { q: string; a: string }[] = [
     a: "Yes. The Gist publishes every day at 10 AM, including Saturday and Sunday. A seven-issue campaign appears in seven consecutive daily editions, subject to confirmed start dates and approved creative.",
   },
   {
+    q: "How do the monthly packages work?",
+    a: "Local Visibility, Customer Action, and Presenting Partner are Decatur monthly packages built around a goal: stay recognizable, promote one offer, or maintain a prominent recurring presence. They start by application so we can check the placement calendar and category before accepting payment. Placement counts are exact per calendar month, at most one featured ad and one compact reminder per issue, and a client never has both on the same date.",
+  },
+  {
     q: "What makes a Presenting Partner different?",
-    a: "A Featured Campaign is short-term promotion with one placement in each of seven issues. A Presenting Partner gets its logo in every daily issue, guaranteed recurring feature placements, limited partner inventory, and exclusivity within its sponsor category in the Presenting Partner program.",
+    a: "Presenting Partner is the top package: eight featured ads and four compact reminders a month, Premium Directory placement, a Welcome Offer Wall bonus listing, Starred Community Partners placement in every issue, up to two campaigns, and a 20-minute monthly review. Two positions initially.",
   },
   {
     q: "How does category exclusivity work?",
-    a: "We limit Presenting Partners to four per market. Within a selected category, The Gist will not accept another direct competitor as a Presenting Partner in that publication during your agreement. Other advertising, free directory entries and independent news remain unaffected.",
+    a: "Category exclusivity applies only within the Presenting Partner program. We will not accept another direct competitor as a Presenting Partner in your category during your agreement. Competitors may still buy other advertising, and free directory entries and independent news remain unaffected.",
+  },
+  {
+    q: "Are packages available in Effingham?",
+    a: "Not yet. Packages are launching in Decatur first, with Effingham pricing separate. Effingham businesses can use the free listing, Premium Directory Placement, Starred Community Partners, and the 7-Issue Featured Campaign at Effingham prices.",
   },
   {
     q: "What if my business serves both cities?",
-    a: "You can select both publications. Each has a distinct editorial coverage radius and audience; some people may subscribe to both. Combined-package pricing is shown in the market selector above.",
+    a: "The 7-Issue Featured Campaign can run in both publications for $229. Monthly packages are Decatur only for now. Each publication has a distinct editorial coverage radius and audience; some people may subscribe to both.",
   },
   {
     q: "Do you guarantee clicks, leads or sales?",
-    a: "No. We guarantee agreed placements, not customer actions. We'll help craft a clear call to action and report available response data so you can judge whether continued sponsorship makes business sense.",
+    a: "No. We guarantee agreed placements and correct or credit any placement we miss. We report delivery dates and recorded advertiser-link clicks, and Customer Action and Presenting Partner add agreed action tracking with one tracked link and/or redemption code. Recorded clicks are totals, not unique people.",
   },
   {
     q: "Is a paid business profile the same as independent news coverage?",
@@ -114,7 +122,8 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
     both: `Both newsletters: ${formatCount(counts.combined, countsExact)} subscriptions combined · some subscribers may overlap`,
   };
   const { workspace } = useWorkspace();
-  const [market, setMarket] = useState<Market>("decatur");
+  const [market, setMarket] = useState<Market>(workspace.slug === "effingham" ? "effingham" : "decatur");
+  const [selectedPackage, setSelectedPackage] = useState<string>("customer_action");
   const [interest, setInterest] = useState<Interest>("free");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
 
@@ -205,7 +214,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
   }
 
   // Bottom lead form.
-  const [lead, setLead] = useState({ businessName: "", contactName: "", email: "", goal: "", personalCell: "", textingOptIn: false });
+  const [lead, setLead] = useState({ businessName: "", contactName: "", email: "", goal: "", personalCell: "", textingOptIn: false, category: "", offer: "", desiredStart: "", assetsReady: false });
   const [leadBusy, setLeadBusy] = useState(false);
   const [leadError, setLeadError] = useState("");
   const [leadDone, setLeadDone] = useState<Interest | null>(null);
@@ -385,7 +394,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
         }
       }
       if (data.portalUrl) setHeroPortalUrl(data.portalUrl);
-      // Starred add-on step first, before setup finishes: offer the $39.99/mo
+      // Starred add-on step first, before setup finishes: offer the $40/mo
       // pinned placement while the listing is fresh. The free signup
       // creates the listing as active, so it can be starred right away.
       // Skipped silently when all 5 spots are taken or the check fails,
@@ -400,7 +409,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
       } catch {
         /* fall through to the Premium add-on */
       }
-      // Premium add-on step: offer the $19.99/mo pinned directory
+      // Premium add-on step: offer the $20/mo pinned directory
       // placement while the listing is fresh. The free signup creates
       // the listing as active, so it can go premium right away.
       setHeroPremiumAddOn({ token: data.token, listingId: data.listingId });
@@ -474,11 +483,17 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
     setLeadBusy(true);
     setLeadError("");
     try {
-      const res = await workspaceFetch("/api/sponsor/inquiry", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ interest, market, ...lead }),
-      });
+      const res = interest === "package"
+        ? await workspaceFetch("/api/sponsor/package-application", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ packageKey: selectedPackage, ...lead }),
+          })
+        : await workspaceFetch("/api/sponsor/inquiry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ interest, market, ...lead }),
+          });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Something went wrong.");
       if (data.redirect) {
@@ -541,7 +556,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                 <div className="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: "#fef3c7", color: "#92400e" }}>
                   <Check className="w-6 h-6" />
                 </div>
-                <h2 className="text-xl font-extrabold mb-2">Star this listing — $39.99/month</h2>
+                <h2 className="text-xl font-extrabold mb-2">Star this listing: $40/month</h2>
                 <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>
                   Show up in every newsletter every day as a community spotlight, instead of once or twice a week with the free listing.
                 </p>
@@ -558,7 +573,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                 <div className="w-12 h-12 rounded-full mx-auto mb-4 flex items-center justify-center" style={{ background: "#fef3c7", color: "#92400e" }}>
                   <Check className="w-6 h-6" />
                 </div>
-                <h2 className="text-xl font-extrabold mb-2">Go premium — $19.99/month</h2>
+                <h2 className="text-xl font-extrabold mb-2">Go premium: $20/month</h2>
                 <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>
                   Pinned at the top of the Partners directory so neighbors find you first, instead of listed alphabetically in your category.
                 </p>
@@ -914,8 +929,8 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
           <div className="grid md:grid-cols-3 gap-4">
             {[
               ["01 / START", "Get listed for free", "Be discoverable in the Business Directory. Share your events. No commitment."],
-              ["02 / PROMOTE", "Run a 7-issue campaign", "Put a specific message in every daily edition for one week."],
-              ["03 / PARTNER", "Own a familiar presence", "Make The Gist part of your recurring local marketing."],
+              ["02 / PROMOTE", "Pick a goal package", "Stay recognizable, promote one offer, or own a familiar presence, month after month."],
+              ["03 / MEASURE", "See what ran", "Delivery dates, recorded clicks, and agreed action tracking, reported plainly."],
             ].map(([step, title, body]) => (
               <div key={step} className="rounded-[22px] bg-white border p-6" style={{ borderColor: BORDER }}>
                 <p className="text-[11px] font-bold tracking-[0.14em] mb-2" style={{ color: PINE }}>{step}</p>
@@ -927,14 +942,15 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
         </div>
       </section>
 
-      {/* PRICING */}
+      {/* PRICING: goal packages first (Decatur), then a la carte */}
       <section id="sponsorships" className="max-w-[1180px] mx-auto px-4 sm:px-6 py-14 sm:py-20 scroll-mt-16">
-        <Eyebrow>Guaranteed promotion</Eyebrow>
+        <Eyebrow>Advertising packages</Eyebrow>
         <div className="flex flex-wrap items-end justify-between gap-6 mb-3">
           <div className="max-w-xl">
-            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-3">Ready for a bigger push?</h2>
+            <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-3">Pick the goal. We will handle the placements.</h2>
             <p style={{ color: MUTED }} className="leading-relaxed">
-              Four straightforward opportunities. One for showing up every day, one for standing out in the directory, one for something happening now, and the other for building recognition over time.
+              Three monthly packages built around what you are trying to do, not a pile of ad slots.
+              Packages start by application so we can check the placement calendar before you pay a cent.
             </p>
           </div>
           <div>
@@ -954,212 +970,145 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
           </div>
         </div>
 
-        <div className="grid lg:grid-cols-3 gap-5 mt-8">
-          {/* Campaign card */}
-          <div className="rounded-[22px] border bg-white p-6 sm:p-8 flex flex-col" style={{ borderColor: BORDER }}>
-            <div className="flex items-center justify-between mb-5">
-              <span className="text-[11px] font-bold tracking-[0.14em] px-3 py-1.5 rounded-full" style={{ background: MINT_BG, color: PINE }}>SHORT-TERM PROMOTION</span>
-              <span className="text-xs" style={{ color: MUTED }}>One-time campaign</span>
-            </div>
-            <p className="text-[11px] font-bold tracking-[0.18em] mb-1" style={{ color: PINE }}>MAKE THIS WEEK COUNT</p>
-            <h3 className="text-2xl font-extrabold mb-2">7-Issue Featured Campaign</h3>
-            <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>
-              Ideal for grand openings, sales, events, seasonal services and anything you want local people to act on now.
+        {market !== "decatur" ? (
+          <div className="rounded-[22px] border bg-white p-6 sm:p-8 mt-8" style={{ borderColor: BORDER }}>
+            <h3 className="text-2xl font-extrabold mb-2">Packages are launching in Decatur first.</h3>
+            <p className="text-sm leading-relaxed mb-4" style={{ color: MUTED }}>
+              Effingham pricing is separate and packages are not open there yet. Effingham businesses can still
+              start with a free listing, Premium Directory Placement at $20/month, Starred Community Partners at
+              $40/month, or a 7-Issue Featured Campaign at $99. Want Effingham packages when they open? Apply on
+              the Decatur page is not the route; email us from the form below and say Effingham packages.
             </p>
-            <p className="mb-1"><span className="text-5xl font-extrabold tracking-tight">${CAMPAIGN_PRICE[market]}</span> <span style={{ color: MUTED }}>/ 7 issues</span></p>
-            <p className="text-sm mb-6" style={{ color: MUTED }}>Seven consecutive daily newsletters, Sunday through Saturday included.</p>
-            <ul className="space-y-2.5 text-sm flex-1 mb-7" style={{ color: INK }}>
-              {[
-                "One clearly labeled featured promotion in each of 7 consecutive daily issues",
-                "Your logo or image, concise message and button",
-                "Tracked click-throughs to your website, offer or event",
-                "Simple campaign results summary",
-                "Creative assistance included",
-                "No monthly commitment required",
-              ].map((item) => (
-                <li key={item} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-0.5 shrink-0"><Check /></span>{item}</li>
-              ))}
-            </ul>
-            {market === workspace.slug || market === "both" ? (
-              <Link href={campaignHref()} className="block text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: PINE_DARK }}>
-                Plan my 7-issue campaign →
-              </Link>
-            ) : (
-              <a href={campaignHref()} className="block text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: PINE_DARK }}>
-                Plan my 7-issue campaign →
-              </a>
-            )}
-          </div>
-
-          {/* Premium card */}
-          <div className="rounded-[22px] border bg-white p-6 sm:p-8 flex flex-col" style={{ borderColor: "#f59e0b" }}>
-            <div className="flex items-center justify-between mb-5">
-              <span className="text-[11px] font-bold tracking-[0.14em] px-3 py-1.5 rounded-full" style={{ background: "#fef3c7", color: "#92400e" }}>UNLIMITED SPOTS</span>
-              <span className="text-xs" style={{ color: MUTED }}>Monthly subscription</span>
-            </div>
-            <p className="text-[11px] font-bold tracking-[0.18em] mb-1" style={{ color: "#b45309" }}>STAND OUT IN THE DIRECTORY</p>
-            <h3 className="text-2xl font-extrabold mb-2">Premium Directory Placement</h3>
-            <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>
-              Your free listing, pinned at the top of the Partners directory, above every category.
-            </p>
-            <p className="mb-1"><span className="text-5xl font-extrabold tracking-tight">$19.99</span> <span style={{ color: MUTED }}>/ month</span></p>
-            <p className="text-sm mb-6" style={{ color: MUTED }}>Billed monthly. Cancel anytime.</p>
-            <ul className="space-y-2.5 text-sm flex-1 mb-7" style={{ color: INK }}>
-              {[
-                "Pinned at the top of the Partners directory, above every category",
-                "Your logo, description and button, from your free listing",
-                "Shows on the public directory for as long as you're subscribed",
-                "Renews monthly; cancel anytime",
-              ].map((item) => (
-                <li key={item} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-0.5 shrink-0"><Check /></span>{item}</li>
-              ))}
-            </ul>
-            {heroPortalUrl ? (
-              <a href={`${heroPortalUrl}&view=spotlight`} className="block text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: "#b45309" }}>
-                Go premium →
-              </a>
-            ) : (
-              <>
-                <button onClick={() => scrollToId("free-signup")} className="block w-full text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: "#b45309" }}>
-                  Start with your email →
-                </button>
-                <p className="text-xs text-center mt-2" style={{ color: MUTED }}>
-                  Already have a free listing? We&apos;ll email your upgrade link.
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Starred card */}
-          <div className="rounded-[22px] border bg-white p-6 sm:p-8 flex flex-col" style={{ borderColor: "#f59e0b" }}>
-            <div className="flex items-center justify-between mb-5">
-              <span className="text-[11px] font-bold tracking-[0.14em] px-3 py-1.5 rounded-full" style={{ background: "#fef3c7", color: "#92400e" }}>ONLY 5 SPOTS PER CITY</span>
-              <span className="text-xs" style={{ color: MUTED }}>{starredAvail ? `${starredAvail.spotsLeft} of 5 left` : "Monthly subscription"}</span>
-            </div>
-            <p className="text-[11px] font-bold tracking-[0.18em] mb-1" style={{ color: "#b45309" }}>SHOW UP EVERY DAY</p>
-            <h3 className="text-2xl font-extrabold mb-2">Starred Community Partners</h3>
-            <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>
-              Your free listing, pinned atop the Community Partners block in every daily issue.
-            </p>
-            <p className="mb-1"><span className="text-5xl font-extrabold tracking-tight">$39.99</span> <span style={{ color: MUTED }}>/ month</span></p>
-            <p className="text-sm mb-6" style={{ color: MUTED }}>Billed monthly, per city. Cancel anytime.</p>
-            <ul className="space-y-2.5 text-sm flex-1 mb-7" style={{ color: INK }}>
-              {[
-                "Pinned atop the Community Partners block in every daily issue",
-                "Your logo, description and button, from your free listing",
-                "Tracked click-throughs to your website",
-                "Renews monthly; cancel anytime",
-              ].map((item) => (
-                <li key={item} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-0.5 shrink-0"><Check /></span>{item}</li>
-              ))}
-            </ul>
-            {starredAvail && starredAvail.spotsLeft === 0 ? (
-              <span className="block text-center py-3.5 rounded-xl font-semibold text-sm border" style={{ borderColor: BORDER, color: MUTED }}>Sold out</span>
-            ) : heroPortalUrl ? (
-              <a href={`${heroPortalUrl}&view=spotlight`} className="block text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: "#b45309" }}>
-                Star my business →
-              </a>
-            ) : (
-              <>
-                <button onClick={() => scrollToId("free-signup")} className="block w-full text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: "#b45309" }}>
-                  Start with your email →
-                </button>
-                <p className="text-xs text-center mt-2" style={{ color: MUTED }}>
-                  Already have a free listing? We&apos;ll email your upgrade link.
-                </p>
-              </>
-            )}
-          </div>
-
-          {/* Partnership card */}
-          <div className="rounded-[22px] p-6 sm:p-8 flex flex-col text-white" style={{ background: PINE_DARK }}>
-            <div className="flex items-center justify-between mb-5">
-              <span className="text-[11px] font-bold tracking-[0.14em] px-3 py-1.5 rounded-full" style={{ background: MINT, color: PINE_DARK }}>LIMITED PARTNER POSITIONS</span>
-              <span className="text-xs text-emerald-100/80">Up to 4 per city</span>
-            </div>
-            <p className="text-[11px] font-bold tracking-[0.18em] mb-1 text-emerald-300">BECOME A FAMILIAR NAME</p>
-            <h3 className="text-2xl font-extrabold mb-2">Presenting Partnership</h3>
-            <p className="text-sm leading-relaxed mb-5 text-emerald-100/90">
-              An ongoing relationship that pairs daily brand presence with recurring promotions and exclusive category positioning.
-            </p>
-            <p className="mb-1"><span className="text-5xl font-extrabold tracking-tight">${PARTNER_PRICE[market]}</span> <span className="text-emerald-100/80">/ month</span></p>
-            <p className="text-sm mb-6 text-emerald-100/90">Billed monthly. Ask about starting with a three-month pilot.</p>
-            <ul className="space-y-2.5 text-sm flex-1 mb-7">
-              {[
-                "Your logo in the partner strip of every daily issue",
-                "Daily premium promotional features in every issue, per included city",
-                "Exclusive category among Presenting Partners in each city",
-                "One named and linked section of the daily newsletter (Weather brought to you by…)",
-                "Gist Deals offer placement during the partnership",
-                "Monthly performance reporting and creative refreshes",
-              ].map((item) => (
-                <li key={item} className="flex gap-2.5"><span className="mt-0.5 shrink-0" style={{ color: "#18c997" }}><Check /></span>{item}</li>
-              ))}
-            </ul>
-            <button
-              onClick={() => { setInterest("partner"); scrollToId("get-started"); }}
-              className="block w-full text-center py-3.5 rounded-xl font-semibold text-sm hover:opacity-90"
-              style={{ background: MINT, color: PINE_DARK }}
-            >
-              Discuss a partnership →
+            <button onClick={() => scrollToId("get-started")} className="px-5 py-3 rounded-xl text-white font-semibold text-sm hover:opacity-90" style={{ background: PINE_DARK }}>
+              Talk to us about Effingham
             </button>
           </div>
-        </div>
+        ) : (
+          <>
+            <p className="text-sm mb-6" style={{ color: MUTED }}>
+              Decatur audience: {formatCount(counts.decatur, countsExact)} subscriptions, 36% average open rate.
+              Every package keeps your free business listing, adds Premium Directory placement, and includes a
+              Welcome Offer Wall bonus listing for new subscribers when you have a suitable offer.
+            </p>
+            <div className="grid lg:grid-cols-3 gap-5">
+              {PACKAGES.map((pkg) => (
+                <div
+                  key={pkg.key}
+                  className="rounded-[22px] border bg-white p-6 sm:p-8 flex flex-col"
+                  style={{ borderColor: pkg.recommended ? PINE : BORDER, borderWidth: pkg.recommended ? 2 : 1 }}
+                >
+                  <div className="flex items-center justify-between mb-5">
+                    <span className="text-[11px] font-bold tracking-[0.14em] px-3 py-1.5 rounded-full" style={{ background: pkg.recommended ? MINT : MINT_BG, color: PINE_DARK }}>
+                      {(pkg.badge || "Monthly package").toUpperCase()}
+                    </span>
+                    <span className="text-xs" style={{ color: MUTED }}>Decatur only</span>
+                  </div>
+                  <p className="text-[11px] font-bold tracking-[0.18em] mb-1" style={{ color: PINE }}>{pkg.goal.toUpperCase()}</p>
+                  <h3 className="text-2xl font-extrabold mb-2">{pkg.name}</h3>
+                  <p className="text-sm leading-relaxed mb-5" style={{ color: MUTED }}>{pkg.tagline}</p>
+                  <p className="mb-1"><span className="text-5xl font-extrabold tracking-tight">${pkg.priceCents / 100}</span> <span style={{ color: MUTED }}>/ month</span></p>
+                  <p className="text-sm mb-6" style={{ color: MUTED }}>Paid in advance per calendar month. Cancel before renewal.</p>
+                  <ul className="space-y-2.5 text-sm flex-1 mb-7" style={{ color: INK }}>
+                    {[
+                      pkg.featuredPerMonth > 0 ? `${pkg.featuredPerMonth} featured ads per month, right after the introduction, one per issue` : "No featured ads; this package is about steady recognition",
+                      `${pkg.compactPerMonth} compact newsletter reminders per month, on separate dates`,
+                      "Premium Directory placement in the featured group above standard listings",
+                      "Welcome Offer Wall bonus listing, shown to new subscribers after signup",
+                      pkg.starred ? "Starred Community Partners placement in every issue, one of five spots" : "Free business listing and rotating Spotlight eligibility retained",
+                      pkg.creative,
+                      pkg.refreshes,
+                      pkg.reporting,
+                      pkg.key === "presenting_partner" ? "Category exclusivity within the Presenting Partner program, two positions initially" : "No category exclusivity",
+                    ].map((item) => (
+                      <li key={item} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-0.5 shrink-0"><Check /></span>{item}</li>
+                    ))}
+                  </ul>
+                  <button
+                    onClick={() => { setInterest("package"); setSelectedPackage(pkg.key); setMarket("decatur"); scrollToId("get-started"); }}
+                    className="block w-full text-center py-3.5 rounded-xl text-white font-semibold text-sm hover:opacity-90"
+                    style={{ background: pkg.recommended ? PINE : PINE_DARK }}
+                  >
+                    Apply for {pkg.name}
+                  </button>
+                </div>
+              ))}
+            </div>
 
-        <p className="text-xs leading-relaxed mt-5" style={{ color: MUTED }}>
-          <strong style={{ color: INK }}>What&apos;s guaranteed?</strong> The placements described above, subject to available start
-          dates and approved creative, not a fixed number of clicks, leads or customers. Partner category exclusivity
-          applies only to the Presenting Partner program, not all advertising or independent editorial coverage. Campaign
-          pricing is per market, as shown above. Starred Community Partners spots are $39.99/month per city, limited to 5 per
-          city, and appear atop the Community Partners block in every issue while the subscription is active.
-          Premium Directory spots are $19.99/month per city, unlimited spots, and
-          appear at the top of the Partners directory while the subscription is active.
-          The separate Community Board classifieds product is $5/week and
-          does not include these newsletter placements.
+            <div className="rounded-[22px] border mt-6 p-5 sm:p-6" style={{ borderColor: BORDER, background: MINT_BG }}>
+              <h3 className="font-extrabold mb-3">How packages work, in plain language</h3>
+              <ul className="grid sm:grid-cols-2 gap-x-8 gap-y-2 text-sm leading-relaxed" style={{ color: MUTED }}>
+                {PACKAGE_TERMS.map((term) => (
+                  <li key={term} className="flex gap-2.5"><span style={{ color: PINE }} className="mt-0.5 shrink-0"><Check /></span>{term}</li>
+                ))}
+              </ul>
+            </div>
+          </>
+        )}
+
+        {/* A LA CARTE */}
+        <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight mt-14 mb-2">Or buy one piece at a time</h3>
+        <p className="text-sm mb-5 max-w-2xl" style={{ color: MUTED }}>
+          Smaller items stay available on their own. Packages are the better value when you want a goal handled
+          month after month; these are for a single push or a single surface.
         </p>
-
-        <div className="rounded-[22px] border mt-5 p-5 sm:p-6 flex flex-wrap items-center gap-4" style={{ borderColor: BORDER, background: MINT_BG }}>
-          <div className="flex-1 min-w-[240px]">
-            <h3 className="font-extrabold mb-1">Want to sponsor something specific?</h3>
-            <p className="text-sm" style={{ color: MUTED }}>Ask about presenting a community calendar, weekend guide, event series or other useful newsletter feature. Availability and pricing are customized.</p>
-          </div>
-          <button onClick={() => { setInterest("partner"); scrollToId("get-started"); }} className="font-semibold text-sm hover:underline" style={{ color: PINE_DARK }}>
-            Explore a custom idea →
-          </button>
-        </div>
-
-        {/* Comparison table */}
-        <h3 className="text-xl sm:text-2xl font-extrabold tracking-tight mt-14 mb-4">At a glance: what&apos;s free and what&apos;s paid?</h3>
         <div className="overflow-x-auto rounded-[22px] border bg-white" style={{ borderColor: BORDER }}>
-          <table className="w-full text-sm min-w-[560px]">
+          <table className="w-full text-sm min-w-[640px]">
             <thead>
               <tr className="text-left" style={{ background: MINT_BG }}>
-                <th className="px-5 py-3.5 font-bold">Included benefit</th>
-                <th className="px-5 py-3.5 font-bold">Free listing</th>
-                <th className="px-5 py-3.5 font-bold">7-issue campaign</th>
-                <th className="px-5 py-3.5 font-bold">Presenting Partner</th>
+                <th className="px-5 py-3.5 font-bold">Item</th>
+                <th className="px-5 py-3.5 font-bold">Price</th>
+                <th className="px-5 py-3.5 font-bold">What it is</th>
+                <th className="px-5 py-3.5 font-bold"></th>
               </tr>
             </thead>
             <tbody>
               {[
-                ["Business profile in the free directory and event submissions", "Included", "Included", "Included"],
-                ["Rotating Business Spotlight", "Eligible", "Eligible", "Eligible"],
-                ["Guaranteed promotional placement", "—", "7 daily issues", "10 per 30 days"],
-                ["Logo in every newsletter issue", "—", "—", "Yes"],
-                ["Category exclusivity in the partner program", "—", "—", "Yes"],
-                ["Campaign performance summary", "—", "Yes", "Monthly"],
-                ["Quarterly sponsored business profile", "—", "—", "Yes"],
-              ].map(([benefit, free, campaign, partner]) => (
-                <tr key={benefit} className="border-t" style={{ borderColor: BORDER }}>
-                  <td className="px-5 py-3 font-medium">{benefit}</td>
-                  <td className="px-5 py-3" style={{ color: free === "—" ? MUTED : PINE }}>{free}</td>
-                  <td className="px-5 py-3" style={{ color: campaign === "—" ? MUTED : PINE }}>{campaign}</td>
-                  <td className="px-5 py-3" style={{ color: partner === "—" ? MUTED : PINE }}>{partner}</td>
+                ["Free business listing", "Free", "Directory listing, event submissions, and eligibility for the five-business rotating Spotlight. Appearances are not guaranteed.", "free"],
+                ["Gist Board post", "$5 / week", "One short classified post. It runs in every issue sent while it is live, weekends included, and stays on the Board page for its run.", "board"],
+                ["Premium Directory Placement", "$20 / month", "Your listing in the featured group at the top of the Partners directory, above standard listings. Per city, unlimited spots.", "premium"],
+                ["Starred Community Partners", "$40 / month", "Your listing pinned atop the Community Partners block in every issue. Only five spots per city.", "starred"],
+                ["Welcome Offer Wall", "$20 / month", "One active offer shown to new Decatur subscribers after signup. Not shown to the whole list. Decatur only, by application.", "offer_wall"],
+                ["Compact Newsletter Reminder", "$10 / issue", "One dedicated compact text placement, up to 30 words and one tracked link. One per issue, Decatur, by application.", "compact_single"],
+                ["Single Featured Ad", "$25 / issue", "One featured block after the introduction, up to 70 words, one image or logo, one call to action. One per issue, Decatur, by application.", "featured_single"],
+                ["7-Issue Featured Campaign", market === "effingham" ? "$99" : market === "both" ? "$229 both cities" : "$150", "One featured promotion in each of seven consecutive daily issues, weekends included. Decatur $150, Effingham $99, both $229.", "campaign"],
+              ].filter(([, , , action]) => market !== "effingham" || !["offer_wall", "compact_single", "featured_single"].includes(action)).map(([name, price, desc, action]) => (
+                <tr key={name} className="border-t" style={{ borderColor: BORDER }}>
+                  <td className="px-5 py-3.5 font-semibold">{name}</td>
+                  <td className="px-5 py-3.5 whitespace-nowrap" style={{ color: PINE }}>{price}</td>
+                  <td className="px-5 py-3.5" style={{ color: MUTED }}>{desc}</td>
+                  <td className="px-5 py-3.5 whitespace-nowrap">
+                    {action === "board" ? (
+                      <Link href="/board/post" className="font-semibold text-sm hover:underline" style={{ color: PINE_DARK }}>Post to the Board</Link>
+                    ) : action === "campaign" ? (
+                      <Link href={campaignHref()} className="font-semibold text-sm hover:underline" style={{ color: PINE_DARK }}>Plan a campaign</Link>
+                    ) : action === "free" || action === "premium" || action === "starred" ? (
+                      <button onClick={() => scrollToId("free-signup")} className="font-semibold text-sm hover:underline" style={{ color: PINE_DARK }}>Start with your email</button>
+                    ) : (
+                      <button
+                        onClick={() => { setInterest("package"); setSelectedPackage(action); setMarket("decatur"); scrollToId("get-started"); }}
+                        className="font-semibold text-sm hover:underline"
+                        style={{ color: PINE_DARK }}
+                      >
+                        Apply
+                      </button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        {starredAvail && (
+          <p className="text-xs mt-3" style={{ color: MUTED }}>
+            Starred Community Partners in this city: {starredAvail.spotsLeft} of {starredAvail.spotsTotal} spots left.
+          </p>
+        )}
+        <p className="text-xs leading-relaxed mt-5" style={{ color: MUTED }}>
+          <strong style={{ color: INK }}>What is guaranteed?</strong> The placements described above, subject to
+          available dates and approved creative, not a fixed number of clicks, leads, or customers. Separate
+          products are not part of these packages: Dinner Club presenting sponsorship is $500 per event, community
+          postcard advertising is $350 per space, and Gist Deals is a $15 a year reader membership.
+        </p>
       </section>
 
       {/* PROOF */}
@@ -1273,8 +1222,7 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
             <Eyebrow light>Let&apos;s get your business seen</Eyebrow>
             <h2 className="text-3xl sm:text-5xl font-extrabold tracking-tight leading-tight mb-4">Start free. Stand out when you&apos;re ready.</h2>
             <p className="leading-relaxed mb-6 text-emerald-100/90">
-              Tell us a little about your business. Start with your free listing, plan a seven-issue promotion, or ask
-              about becoming a Presenting Partner.
+              Tell us a little about your business. Start with your free listing, apply for a monthly package, or plan a seven-issue promotion.
             </p>
             <ul className="space-y-2.5 text-sm">
               {["One place for free listings and paid sponsorship", "Decatur, Effingham, or both", "Local promotion with clear deliverables"].map((item) => (
@@ -1289,12 +1237,14 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                   <Check className="w-6 h-6" />
                 </div>
                 <h3 className="text-xl font-extrabold mb-2">
-                  {leadDone === "partner" ? "Thanks, we'll be in touch." : "You're on your way."}
+                  {leadDone === "partner" || leadDone === "package" ? "Thanks, we'll be in touch." : "You're on your way."}
                 </h3>
                 <p className="text-sm leading-relaxed" style={{ color: MUTED }}>
-                  {leadDone === "partner"
-                    ? "Your inquiry is in Chad's inbox and your sponsor portal link is on its way to your email. He'll reach out to talk through the partnership."
-                    : "Your sponsor portal link is on its way to your email. Use it to finish your free directory listing and submit events."}
+                  {leadDone === "package"
+                    ? "Your application is in. Chad checks the placement calendar and category first, then replies by email. Nothing has been charged."
+                    : leadDone === "partner"
+                      ? "Your inquiry is in Chad's inbox and your sponsor portal link is on its way to your email. He'll reach out to talk through the partnership."
+                      : "Your sponsor portal link is on its way to your email. Use it to finish your free directory listing and submit events."}
                 </p>
                 <Link href="/partners" className="inline-block mt-5 px-4 py-2.5 rounded-xl text-white font-semibold text-sm" style={{ background: PINE_DARK }}>
                   Browse the Business Directory
@@ -1304,12 +1254,13 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
               <>
                 <h3 className="text-lg font-extrabold mb-1">What would you like to do?</h3>
                 <p className="text-[13px] mb-4" style={{ color: MUTED }}>Choose an option, then start with your email. Already listed? You&apos;ll get your portal link instead of a form.</p>
-                <div className="grid grid-cols-3 gap-2 mb-5">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mb-5">
                   {([
                     ["free", "Free listing"],
+                    ["package", "Package"],
                     ["campaign", "7-issue ad"],
                     ["partner", "Partnership"],
-                  ] as [Interest, string][]).map(([value, label]) => (
+                  ] as [Interest, string][]).filter(([value]) => workspace.slug === "decatur" || value !== "package").map(([value, label]) => (
                     <button
                       key={value}
                       type="button"
@@ -1380,6 +1331,39 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                       </select>
                     </div>
                   </div>
+                  {interest === "package" && (
+                    <>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Package</label>
+                        <select value={selectedPackage} onChange={(e) => setSelectedPackage(e.target.value)} className={inputCls} style={inputStyle}>
+                          {PACKAGES.map((pkg) => (
+                            <option key={pkg.key} value={pkg.key}>{pkg.name}, ${pkg.priceCents / 100}/month, Decatur</option>
+                          ))}
+                          <option value="compact_single">Compact Newsletter Reminder, $10 per issue</option>
+                          <option value="featured_single">Single Featured Ad, $25 per issue</option>
+                          <option value="offer_wall">Welcome Offer Wall, $20/month</option>
+                        </select>
+                      </div>
+                      <div className="grid sm:grid-cols-2 gap-3">
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Business category</label>
+                          <input placeholder="Restaurant, salon, contractor..." value={lead.category} onChange={(e) => setLead({ ...lead, category: e.target.value })} className={inputCls} style={inputStyle} />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Desired start month</label>
+                          <input placeholder="January 2027" value={lead.desiredStart} onChange={(e) => setLead({ ...lead, desiredStart: e.target.value })} className={inputCls} style={inputStyle} />
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>Your offer or main message</label>
+                        <textarea rows={2} placeholder="What should readers do, book, buy, or remember?" value={lead.offer} onChange={(e) => setLead({ ...lead, offer: e.target.value })} className={`${inputCls} resize-none`} style={inputStyle} />
+                      </div>
+                      <label className="flex items-start gap-2.5 rounded-xl p-1 cursor-pointer">
+                        <input type="checkbox" checked={lead.assetsReady} onChange={(e) => setLead({ ...lead, assetsReady: e.target.checked })} className="mt-0.5 h-4 w-4" style={{ accentColor: PINE }} />
+                        <span className="text-sm" style={{ color: INK }}>My logo, image, and destination link are ready to send</span>
+                      </label>
+                    </>
+                  )}
                   <div>
                     <label className="block text-xs font-semibold mb-1" style={{ color: MUTED }}>What would you like people to know? <span className="font-normal">(optional)</span></label>
                     <textarea rows={3} placeholder="Tell us about your business, event, offer or marketing goal." value={lead.goal} onChange={(e) => setLead({ ...lead, goal: e.target.value })} className={`${inputCls} resize-none`} style={inputStyle} />
@@ -1401,9 +1385,11 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                   <p className="text-xs leading-relaxed" style={{ color: MUTED }}>
                     {interest === "free"
                       ? "A free listing does not require a purchase. Free profiles and event submissions are subject to local eligibility and review."
-                      : interest === "campaign"
-                        ? "A 7-issue campaign includes seven consecutive daily newsletters, weekends included. Placement availability and creative are confirmed before purchase."
-                        : "Partnerships are billed monthly. Category exclusivity and placement guarantees will be confirmed in your agreement."}
+                      : interest === "package"
+                        ? "Packages are Decatur only and start by application. We check the placement calendar and category before accepting payment. Paid in advance per calendar month; cancel before renewal."
+                        : interest === "campaign"
+                          ? "A 7-issue campaign includes seven consecutive daily newsletters, weekends included. Placement availability and creative are confirmed before purchase."
+                          : "Partnerships are billed monthly. Category exclusivity and placement guarantees will be confirmed in your agreement."}
                   </p>
                   {leadError && <p className="text-sm text-red-600">{leadError}</p>}
                   <button type="submit" disabled={leadBusy} className="w-full py-3.5 rounded-xl text-white font-semibold text-sm disabled:opacity-50 hover:opacity-90 inline-flex items-center justify-center gap-2" style={{ background: PINE }}>
@@ -1411,6 +1397,8 @@ export default function SponsorshipLanding({ audienceCounts = null }: { audience
                       ? "One moment…"
                       : interest === "free"
                         ? <>Start my free listing <Arrow /></>
+                        : interest === "package"
+                        ? <>Send my application <Arrow /></>
                         : interest === "campaign"
                           ? <>Plan my 7-issue campaign <Arrow /></>
                           : <>Ask about a partnership <Arrow /></>}

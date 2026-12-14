@@ -3,7 +3,7 @@
 // browser code). Spots are unlimited by design: there is no max-spots
 // constant and no availability route.
 
-export const PREMIUM_PRICE_CENTS = 1999;
+export const PREMIUM_PRICE_CENTS = 2000;
 
 // Statuses that occupy a premium subscription on a listing: a pending
 // checkout holds its row until the session expires, a past-due spot keeps
@@ -15,5 +15,5 @@ export const PREMIUM_LIVE_STATUSES = ["pending_payment", "active", "past_due"] a
 export const PREMIUM_SHOWING_STATUSES = ["active", "past_due"] as const;
 
 export function premiumPriceLabel(): string {
-  return "$19.99/mo";
+  return "$20/mo";
 }

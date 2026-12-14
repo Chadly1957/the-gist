@@ -13,7 +13,7 @@ export const dynamic = "force-dynamic";
 
 // POST /api/sponsor/starred/checkout { token, spotlightId }
 // Creates a pending StarredBoardSubscription under a locked cap check,
-// then a Stripe Checkout session for the $39.99/mo subscription. The
+// then a Stripe Checkout session for the $40/mo subscription. The
 // webhook flips the row to active on checkout.session.completed; the
 // listing shows at the top of the Community Partners block from the
 // next issue. The listing must be approved or active: the free signup
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
             currency: "usd",
             unit_amount: STARRED_PRICE_CENTS,
             recurring: { interval: "month" },
-            product_data: { name: `Starred Community Board — ${businessName}` },
+            product_data: { name: `Starred Community Partners — ${businessName}` },
           },
           quantity: 1,
         },

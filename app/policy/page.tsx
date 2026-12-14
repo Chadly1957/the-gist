@@ -49,9 +49,9 @@ export default async function PolicyPage() {
     {
       heading: "Advertising and sponsorships",
       paragraphs: [
-        "Local businesses can list in our directory and promote events for free. Paid sponsorships exist too: featured campaigns, presenting partnerships, and paid posts on The Gist Board.",
+        "Local businesses can list in our directory and promote events for free. Paid advertising exists too: monthly packages in Decatur (Local Visibility, Customer Action, and Presenting Partner), featured campaigns, Premium Directory placement, Starred Community Partners placement, compact reminders, Welcome Offer Wall listings for new subscribers, and paid posts on The Gist Board. Packages start by application so placement capacity is checked before payment.",
         "Paid placements are labeled as sponsored. Paying for advertising never changes what news we cover, how we cover it, or what we say about a business. We do not sell endorsements, and a business you see advertised is a customer, not a partner in our coverage.",
-        "The Gist Board is a community bulletin board. Anyone can pay $5 a week to post. Board posts are the poster's words, not ours, and we can decline or remove a post that is illegal, misleading, or not local, with a refund if it never ran.",
+        "The Gist Board is a community bulletin board. Anyone can pay $5 a week to post; a live post runs in every issue sent while it is live, weekends included, inside the shared Board block. Board posts are the poster's words, not ours, and we can decline or remove a post that is illegal, misleading, or not local, with a refund if it never ran.",
       ],
     },
     {

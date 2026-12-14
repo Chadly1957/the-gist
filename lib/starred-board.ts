@@ -1,10 +1,10 @@
-// Client-safe Starred Community Board constants (no database imports
+// Client-safe Starred Community Partners constants (no database imports
 // here, so form pages can import these without bundling Prisma into
 // browser code). Server code (the starred checkout route) holds the
 // locked cap-check transaction; see lib/sponsor-weeks.ts withWeekLock
 // for the pattern it mirrors.
 
-export const STARRED_PRICE_CENTS = 3999;
+export const STARRED_PRICE_CENTS = 4000;
 export const STARRED_MAX_SPOTS = 5;
 
 // Statuses that occupy one of the 5 starred spots: a pending checkout
@@ -17,5 +17,5 @@ export const STARRED_LIVE_STATUSES = ["pending_payment", "active", "past_due"] a
 export const STARRED_SHOWING_STATUSES = ["active", "past_due"] as const;
 
 export function starredPriceLabel(): string {
-  return "$39.99/mo";
+  return "$40/mo";
 }

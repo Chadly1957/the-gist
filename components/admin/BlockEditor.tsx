@@ -8,7 +8,7 @@ import UrlInput from "@/components/UrlInput";
 
 export interface Block {
   id: string;
-  type: "header" | "text" | "image" | "articles" | "divider" | "button" | "footer" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword";
+  type: "header" | "text" | "image" | "articles" | "divider" | "button" | "footer" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword" | "featured_ad" | "compact_reminder";
   content: Record<string, string>;
 }
 
@@ -43,6 +43,8 @@ const BLOCK_TYPES: { type: Block["type"]; label: string; icon: string }[] = [
   { type: "events", label: "Upcoming Events", icon: "📅" },
   { type: "spotlight", label: "Community Partners", icon: "★" },
   { type: "board", label: "Gist Board", icon: "📌" },
+  { type: "featured_ad", label: "Featured Ad (package)", icon: "AD" },
+  { type: "compact_reminder", label: "Compact Reminder (package)", icon: "AD" },
   { type: "presenting_sponsor", label: "Presenting Sponsor", icon: "✦" },
   { type: "presenting_logo_bar", label: "Presenting Logo Bar", icon: "▬" },
   { type: "presenting_spotlight", label: "Presenting Spotlight", icon: "✧" },
@@ -120,6 +122,8 @@ export default function BlockEditor({ blocks, onChange }: BlockEditorProps) {
       },
       spotlight: {},
       board: {},
+      featured_ad: {},
+      compact_reminder: {},
       presenting_sponsor: {},
       presenting_logo_bar: {},
       presenting_spotlight: {},
@@ -840,6 +844,10 @@ function BlockFields({
       return <ImageBlockFields block={block} onChange={onChange} />;
     case "spotlight":
       return <p className="text-xs text-gray-400">No configuration needed. This block auto-populates with the most-eligible approved community partner listings at send time.</p>;
+    case "featured_ad":
+      return <p className="text-xs text-gray-400">No configuration needed. Shows the featured placement scheduled for the issue date in Admin, Packages. Hidden when none is scheduled. If a template has no featured block, one is added after the introduction at send time.</p>;
+    case "compact_reminder":
+      return <p className="text-xs text-gray-400">No configuration needed. Shows the compact reminder scheduled for the issue date in Admin, Packages. Hidden when none is scheduled. If a template has no compact block, one is added before the Board at send time.</p>;
     case "board":
       return <p className="text-xs text-gray-400">No configuration needed. This block auto-populates with live Gist Board posts at send time and hides itself when the board is empty. Place it where you want the section; if a template has no board block, one is added automatically directly above Community Partners at send time.</p>;
     case "presenting_sponsor":

@@ -74,7 +74,7 @@ export async function POST(req: NextRequest) {
     : (DEFAULT_PRICES_CENTS[bookingType] ?? 1500);
 
   const takenStatuses = ["pending_review", "approved", "pending_payment"];
-  const inArticleLimit = 2;
+  const inArticleLimit = 1; // one featured ad per issue (packages Phase 1)
 
   // Resolve conflicts: auto-substitute unavailable dates with next available after the window
   const requestedDates: string[] = [...dates].sort();

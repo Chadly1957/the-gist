@@ -116,8 +116,11 @@ interface SponsorInvoiceRow {
 
 const INVOICE_KIND_LABELS: Record<string, string> = {
   premium_directory: "Premium Directory",
-  starred_board: "Starred Community Board",
+  starred_board: "Starred Community Partners",
   sponsor_week: "7-Issue Featured Campaign",
+  package_local_visibility: "Local Visibility package",
+  package_customer_action: "Customer Action package",
+  package_presenting_partner: "Presenting Partner package",
 };
 
 // "MMM d - MMM d" for a Monday weekStart, e.g. "Sep 28 - Oct 2".
@@ -562,15 +565,15 @@ function AdminSponsorsContent() {
   // Pricing state
   const [prices, setPrices] = useState({
     sponsorship_price_spotlight: "Free",
-    sponsorship_price_starred: "$39.99/month",
-    sponsorship_price_premium: "$19.99/month",
+    sponsorship_price_starred: "$40/month",
+    sponsorship_price_premium: "$20/month",
     sponsorship_price_in_article: "$15/day",
     sponsorship_price_presenting: "$25/day",
   });
   const [priceSaving, setPriceSaving] = useState(false);
   const [priceSaved, setPriceSaved] = useState(false);
 
-  // Starred Community Board count for this workspace (from /api/admin/sponsors).
+  // Starred Community Partners count for this workspace (from /api/admin/sponsors).
   const [starredCount, setStarredCount] = useState(0);
   const [starredMax, setStarredMax] = useState(5);
 
@@ -1059,7 +1062,7 @@ function AdminSponsorsContent() {
               </span>
             )}
             {t.id === "spotlights" && (
-              <span className="ml-1.5 bg-amber-100 text-amber-800 text-xs font-bold px-1.5 py-0.5 rounded-full" title="Starred Community Board spots sold in this city">
+              <span className="ml-1.5 bg-amber-100 text-amber-800 text-xs font-bold px-1.5 py-0.5 rounded-full" title="Starred Community Partners spots sold in this city">
                 Starred {starredCount}/{starredMax}
               </span>
             )}
@@ -1836,9 +1839,12 @@ function AdminSponsorsContent() {
                     onChange={(e) => setInvoiceForm((f) => ({ ...f, kind: e.target.value }))}
                     className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                   >
-                    <option value="premium_directory">Premium Directory — $19.99/mo</option>
-                    <option value="starred_board">Starred Community Board — $39.99/mo</option>
+                    <option value="premium_directory">Premium Directory — $20/mo</option>
+                    <option value="starred_board">Starred Community Partners — $40/mo</option>
                     <option value="sponsor_week">7-Issue Featured Campaign — priced per city</option>
+                    <option value="package_local_visibility">Local Visibility package — $59/mo, Decatur</option>
+                    <option value="package_customer_action">Customer Action package — $149/mo, Decatur</option>
+                    <option value="package_presenting_partner">Presenting Partner package — $299/mo, Decatur</option>
                   </select>
                   {(invoiceForm.kind === "premium_directory" || invoiceForm.kind === "starred_board") && (
                     <p className="text-xs text-gray-400 mt-1">
@@ -2338,8 +2344,8 @@ function AdminSponsorsContent() {
               <div className="bg-white rounded-xl border border-gray-200 p-5 space-y-4">
                 {[
                   { key: "sponsorship_price_spotlight", label: "Community Partners", hint: 'e.g. "Free"' },
-                  { key: "sponsorship_price_starred", label: "Starred Community Board", hint: 'e.g. "$39.99/month"' },
-                  { key: "sponsorship_price_premium", label: "Premium Directory Placement", hint: 'e.g. "$19.99/month"' },
+                  { key: "sponsorship_price_starred", label: "Starred Community Partners", hint: 'e.g. "$40/month"' },
+                  { key: "sponsorship_price_premium", label: "Premium Directory Placement", hint: 'e.g. "$20/month"' },
                   { key: "sponsorship_price_in_article", label: "Standard Sponsorship", hint: 'e.g. "$15/day"' },
                   { key: "sponsorship_price_presenting", label: "Presenting Sponsor", hint: 'e.g. "$25/day"' },
                 ].map(({ key, label, hint }) => (

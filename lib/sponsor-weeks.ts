@@ -6,14 +6,14 @@ import { basePrisma } from "./db-base";
 // buyer picks (November 2026: fixed Monday-Sunday weeks retired; a run is
 // any 7 consecutive days, and SponsorWeek.weekStart now means "run start
 // date", any weekday — historical Monday-start rows are just runs that
-// started on a Monday). 2 slots per city per day in the in-article
+// started on a Monday). One slot per city per day in the in-article
 // featured placement. The legacy weekly Presenting Sponsor tier is retired
 // from sale (presenting placement is partnership-only now); its config
 // stays so historical bookings, availability math for old rows, and admin
 // tools keep working.
 export const WEEK_TIERS = {
   presenting: { priceCents: 15000, slots: 1, label: "Presenting Sponsor", adType: "presenting", sellable: false },
-  standard: { priceCents: 15000, slots: 2, label: "7-Issue Featured Campaign", adType: "in_article", sellable: true },
+  standard: { priceCents: 15000, slots: 1, label: "7-Issue Featured Campaign", adType: "in_article", sellable: true },
 } as const;
 export type WeekTier = keyof typeof WEEK_TIERS;
 
@@ -277,6 +277,23 @@ export async function countRunTaken(
   ];
   const dayUsage = new Map<string, number>();
   for (const r of dayRows) dayUsage.set(r.date, (dayUsage.get(r.date) ?? 0) + 1);
+  // Package featured placements share the one-featured-per-issue slot.
+  if (tier === "standard") {
+    try {
+      const placements = await (db as unknown as typeof basePrisma).placementEntry.findMany({
+        where: {
+          workspaceId,
+          format: "featured",
+          date: { gte: startDate, lte: addDaysISO(startDate, 6) },
+          status: { in: ["scheduled", "delivered"] },
+        },
+        select: { date: true },
+      });
+      for (const r of placements) dayUsage.set(r.date, (dayUsage.get(r.date) ?? 0) + 1);
+    } catch {
+      // Placement table may not exist pre-migration.
+    }
+  }
   return maxTakenOverDays(runStarts, dayUsage, startDate);
 }
 
@@ -297,7 +314,7 @@ export async function getRunAvailability(
   const taken = await countRunTaken(basePrisma as RunCountDb, workspaceId, startDate, tier);
   const slots = WEEK_TIERS[tier].slots;
   const spotsLeft = Math.max(0, slots - taken);
-  const state: WeekState = taken >= slots ? "sold" : taken === slots - 1 ? "one_left" : "available";
+  const state: WeekState = taken >= slots ? "sold" : slots - taken === 1 && slots > 1 ? "one_left" : "available";
   return { tier, state, taken, slots, spotsLeft };
 }
 
@@ -353,7 +370,7 @@ export async function getWeeksAvailability(workspaceId: string): Promise<WeekAva
         weekStart
       );
       const slots = WEEK_TIERS[tier].slots;
-      const state: WeekState = taken >= slots ? "sold" : taken === slots - 1 ? "one_left" : "available";
+      const state: WeekState = taken >= slots ? "sold" : slots - taken === 1 && slots > 1 ? "one_left" : "available";
       return { tier, state, taken, slots };
     }),
   }));

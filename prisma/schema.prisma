@@ -80,6 +80,8 @@ model Workspace {
   boardPostRows               BoardPost[]
   miniRows                      Mini[]
   miniPurchaseRows              MiniPurchase[]
+  packageApplicationRows        PackageApplication[]
+  placementEntryRows            PlacementEntry[]
 }
 
 model AdminUser {
@@ -490,7 +492,7 @@ model StarredBoardSubscription {
   sponsorId            String
   sponsor              SponsorProfile   @relation(fields: [sponsorId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   status               String           @default("pending_payment") // pending_payment | active | past_due | cancelled
-  monthlyAmountCents   Int              @default(3999)
+  monthlyAmountCents   Int              @default(4000)
   stripeCustomerId     String?
   stripeSubscriptionId String?          @unique
   stripeSessionId      String?          @unique
@@ -522,7 +524,7 @@ model PremiumDirectorySubscription {
   sponsorId            String
   sponsor              SponsorProfile   @relation(fields: [sponsorId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   status               String           @default("pending_payment") // pending_payment | active | past_due | cancelled
-  monthlyAmountCents   Int              @default(1999)
+  monthlyAmountCents   Int              @default(2000)
   stripeCustomerId     String?
   stripeSubscriptionId String?          @unique
   stripeSessionId      String?          @unique
@@ -1448,3 +1450,62 @@ model MiniPurchase {
   @@index([workspaceId, miniId])
 }
 
+
+
+// Advertising package applications (Decatur packages Phase 1, Dec 2026).
+// Packages sell by application so Chad can check the placement calendar
+// and category before accepting payment. No self-serve package checkout.
+model PackageApplication {
+  workspaceId  String    @default("decatur")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  packageKey   String // local_visibility | customer_action | presenting_partner | compact_single | featured_single | offer_wall
+  businessName String
+  contactName  String
+  email        String
+  category     String?
+  goal         String?
+  offer        String?
+  desiredStart String? // YYYY-MM-DD or free text month
+  assetsReady  Boolean   @default(false)
+  status       String    @default("new") // new | approved | declined | invoiced | active | ended
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, createdAt])
+}
+
+// Manual placement calendar and ledger (Phase 1). One row per promised
+// appearance. Chad schedules featured and compact placements here; the
+// newsletter send renders the row scheduled for that issue date and
+// marks it delivered. Capacity rules are enforced in the admin API:
+// at most one featured and one compact per issue date, and one client
+// never has featured and compact on the same date.
+model PlacementEntry {
+  workspaceId  String    @default("decatur")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  businessName String
+  packageKey   String? // package the placement belongs to, if any
+  format       String // featured | compact
+  date         String // YYYY-MM-DD issue date
+  headline     String?
+  body         String // featured: up to 70 words; compact: up to 30 words
+  ctaLabel     String?
+  ctaUrl       String?
+  imageUrl     String?
+  status       String    @default("scheduled") // scheduled | delivered | missed | credited | cancelled
+  deliveredAt  DateTime?
+  actionCode   String? // agreed redemption code for action tracking
+  actionCount  Int       @default(0) // manually confirmed actions
+  notes        String?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, date, format])
+  @@index([workspaceId, businessName])
+}

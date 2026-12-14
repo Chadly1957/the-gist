@@ -2,7 +2,7 @@
 
 export interface Block {
   id: string;
-  type: "header" | "text" | "image" | "articles" | "divider" | "footer" | "button" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword";
+  type: "header" | "text" | "image" | "articles" | "divider" | "footer" | "button" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword" | "featured_ad" | "compact_reminder";
   content: Record<string, unknown>;
 }
 
@@ -141,6 +141,18 @@ export interface InArticleAdItem {
   body: string;
   ctaUrl: string;
   ctaLabel: string;
+  imageUrl?: string | null;
+}
+
+// Package placements (Decatur packages Phase 1). One featured ad and
+// one compact reminder per issue, scheduled on the manual placement
+// calendar in Admin > Packages and rendered from PlacementEntry rows.
+export interface PackagePlacementItem {
+  businessName: string;
+  headline?: string | null;
+  body: string;
+  ctaLabel?: string | null;
+  ctaUrl?: string | null;
   imageUrl?: string | null;
 }
 
@@ -943,6 +955,36 @@ function renderFooter(content: Record<string, unknown>): string {
     </div>`;
 }
 
+function renderFeaturedAd(item: PackagePlacementItem | null | undefined, tracking?: TrackingConfig): string {
+  if (!item) return "";
+  const ctaUrl = item.ctaUrl ? trackedUrl(tracking, item.ctaUrl, "featured_ad", item.businessName) : "";
+  return `
+    <div class="block">
+      <div style="border:1px solid #e5e7eb;border-radius:8px;overflow:hidden;">
+        ${item.imageUrl ? `<img src="${escapeHtml(item.imageUrl)}" alt="${escapeHtml(item.businessName)}" style="width:100%;height:180px;object-fit:cover;display:block;" />` : ""}
+        <div style="padding:16px;">
+          <div style="font-family:sans-serif;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#6b7280;margin-bottom:6px;">Advertisement</div>
+          <div style="font-size:18px;font-weight:700;color:#111827;margin:0 0 8px;font-family:Georgia,serif;line-height:1.3;">${escapeHtml(item.headline || item.businessName)}</div>
+          <div style="font-size:14px;color:#4b5563;line-height:1.6;margin-bottom:12px;font-family:sans-serif;">${escapeHtml(item.body)}</div>
+          ${ctaUrl ? `<a href="${ctaUrl}" style="display:inline-block;background:#166534;color:#ffffff;padding:8px 18px;border-radius:4px;text-decoration:none;font-size:13px;font-family:sans-serif;font-weight:600;">${escapeHtml(item.ctaLabel || "Learn More")}</a>` : ""}
+        </div>
+      </div>
+    </div>`;
+}
+
+function renderCompactReminder(item: PackagePlacementItem | null | undefined, tracking?: TrackingConfig): string {
+  if (!item) return "";
+  const ctaUrl = item.ctaUrl ? trackedUrl(tracking, item.ctaUrl, "compact_reminder", item.businessName) : "";
+  const text = `${escapeHtml(item.businessName)}: ${escapeHtml(item.body)}`;
+  return `
+    <div class="block" style="padding-top:8px;padding-bottom:8px;">
+      <div style="border-left:3px solid #166534;background:#f9fafb;padding:12px 16px;">
+        <div style="font-family:sans-serif;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#6b7280;margin-bottom:4px;">Advertisement</div>
+        <div style="font-size:14px;color:#374151;line-height:1.6;font-family:sans-serif;">${ctaUrl ? `<a href="${ctaUrl}" style="color:#166534;font-weight:600;text-decoration:none;">${text}</a>` : text}</div>
+      </div>
+    </div>`;
+}
+
 export function renderTemplate(
   blocks: Block[],
   articles: ArticleForRender[] = [],
@@ -953,6 +995,8 @@ export function renderTemplate(
     presentingSpotlight?: PresentingPartnerItem[];
     inArticleAds?: InArticleAdItem[];
     boardItems?: BoardItem[];
+    featuredAd?: PackagePlacementItem | null;
+    compactReminder?: PackagePlacementItem | null;
   } = {},
   tracking?: TrackingConfig,
   events: EventItem[] = [],
@@ -963,7 +1007,7 @@ export function renderTemplate(
   productSpotlights?: Map<string, ProductSpotlightItem>,
   guideSpotlights?: Map<string, GuideSpotlightItem>
 ): string {
-  const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], boardItems = [] } = sponsors;
+  const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], boardItems = [], featuredAd = null, compactReminder = null } = sponsors;
 
   const bodyContent = blocks
     .map((block) => {
@@ -986,6 +1030,10 @@ export function renderTemplate(
           return renderSpotlight(spotlights, tracking);
         case "board":
           return renderBoard(boardItems, tracking);
+        case "featured_ad":
+          return renderFeaturedAd(featuredAd, tracking);
+        case "compact_reminder":
+          return renderCompactReminder(compactReminder, tracking);
         case "presenting_sponsor":
           return presentingSponsor ? renderPresentingSponsor(presentingSponsor, tracking) : "";
         case "presenting_logo_bar":

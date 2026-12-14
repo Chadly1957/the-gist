@@ -205,7 +205,7 @@ function ctr(clicks: number, impressions: number): string {
 
 const BOOK_TIER_META: Record<WeekTier, { label: string; price: string; blurb: string }> = {
   presenting: { label: "Presenting Sponsor", price: "$150/week", blurb: "Top of the email · 1 slot per week" },
-  standard: { label: "7-Issue Featured Campaign", price: "7 issues · Monday to Sunday", blurb: "Featured placement in every issue · 2 slots per week · price by city at checkout" },
+  standard: { label: "7-Issue Featured Campaign", price: "7 issues · Monday to Sunday", blurb: "Featured placement in every issue · one featured ad per issue · price by city at checkout" },
 };
 
 function PortalContent() {
@@ -216,7 +216,7 @@ function PortalContent() {
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [weekBookings, setWeekBookings] = useState<WeekBooking[]>([]);
 
-  // Premium Directory Placement ($19.99/mo, unlimited spots)
+  // Premium Directory Placement ($20/mo, unlimited spots)
   const [premiumSubs, setPremiumSubs] = useState<PremiumSubscription[]>([]);
   const [premiumBusy, setPremiumBusy] = useState(false);
   const [premiumError, setPremiumError] = useState("");
@@ -266,7 +266,7 @@ function PortalContent() {
   const [wShowPreview, setWShowPreview] = useState(false);
   const wFileRef = useRef<HTMLInputElement>(null);
 
-  // Starred Community Board ($39.99/mo, max 5 per city)
+  // Starred Community Partners ($40/mo, max 5 per city)
   const [starredSubs, setStarredSubs] = useState<StarredSubscription[]>([]);
   const [starredAvail, setStarredAvail] = useState<StarredAvailability | null>(null);
   const [starredBusy, setStarredBusy] = useState(false);
@@ -477,10 +477,10 @@ function PortalContent() {
     const soldOut = starredAvail !== null && starredAvail.spotsLeft === 0;
     return (
       <>
-    {/* Starred Community Board: pin this listing at the top of the
-        Community Partners block in every issue ($39.99/mo). */}
+    {/* Starred Community Partners: pin this listing at the top of the
+        Community Partners block in every issue ($40/mo). */}
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
-          <p className="text-sm font-semibold text-amber-900">Starred Community Board — $39.99/month</p>
+          <p className="text-sm font-semibold text-amber-900">Starred Community Partners — $40/month</p>
           <p className="text-xs text-amber-800 mt-0.5">Pinned at the top of the Community Partners block in every daily issue, instead of rotating once or twice a week.</p>
           {st ? (
             <p className="text-xs font-medium text-amber-900 mt-2">
@@ -497,7 +497,7 @@ function PortalContent() {
           ) : (
             <>
               <button type="button" onClick={() => starListing(target.id)} disabled={starredBusy} className="mt-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg">
-                {starredBusy ? "Starting checkout…" : "Star this listing — $39.99/mo"}
+                {starredBusy ? "Starting checkout…" : "Star this listing — $40/mo"}
               </button>
               {starredAvail && (
                 <p className="text-xs text-amber-800 mt-1.5">{starredAvail.spotsLeft} of {starredAvail.spotsTotal} starred spots left in this city.</p>
@@ -508,9 +508,9 @@ function PortalContent() {
           {starredError && <p className="text-xs text-red-600 mt-2">{starredError}</p>}
         </div>
     {/* Premium Directory Placement: pin this listing at the top of
-        the Partners directory (/partners) for $19.99/mo. */}
+        the Partners directory (/partners) for $20/mo. */}
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
-          <p className="text-sm font-semibold text-amber-900">Premium Directory Placement — $19.99/month</p>
+          <p className="text-sm font-semibold text-amber-900">Premium Directory Placement — $20/month</p>
           <p className="text-xs text-amber-800 mt-0.5">Pinned at the top of the Partners directory so neighbors find you first, instead of listed alphabetically in your category.</p>
           {pm ? (
             <p className="text-xs font-medium text-amber-900 mt-2">
@@ -524,7 +524,7 @@ function PortalContent() {
             <p className="text-xs text-amber-800 mt-2">Once your listing is approved you can go premium here.</p>
           ) : (
             <button type="button" onClick={() => makePremium(target.id)} disabled={premiumBusy} className="mt-2 px-3 py-2 bg-amber-600 hover:bg-amber-700 disabled:opacity-50 text-white text-xs font-semibold rounded-lg">
-              {premiumBusy ? "Starting checkout…" : "Make premium — $19.99/mo"}
+              {premiumBusy ? "Starting checkout…" : "Make premium — $20/mo"}
             </button>
           )}
           {pm && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
