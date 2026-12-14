@@ -28,7 +28,7 @@ export async function POST(req: NextRequest) {
   }
 
   const takenStatuses = ["pending_review", "approved", "pending_payment"];
-  const inArticleLimit = 2;
+  const inArticleLimit = 1; // one featured ad per issue (packages Phase 1)
 
   // Check all requested dates for availability; auto-substitute conflicted ones
   const confirmedDates: string[] = [];

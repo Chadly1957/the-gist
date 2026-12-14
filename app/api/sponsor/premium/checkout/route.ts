@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 
 // POST /api/sponsor/premium/checkout { token, spotlightId }
 // Creates a pending PremiumDirectorySubscription, then a Stripe Checkout
-// session for the $19.99/mo subscription. The webhook flips the row to
+// session for the $20/mo subscription. The webhook flips the row to
 // active on checkout.session.completed; the listing shows at the top of
 // the Partners directory (/partners) from that moment. Spots are
 // unlimited: no cap check, no workspace row lock. The listing must be

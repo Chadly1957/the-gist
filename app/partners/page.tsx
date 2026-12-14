@@ -146,12 +146,13 @@ export default async function PartnersPage({
             Our Community Partners
           </h1>
           <p className="text-gray-500">
-            The local businesses and organizations that stand behind {ws.name}.
+            Local businesses and organizations listed with {ws.name}.
           </p>
           <p className="text-gray-600 text-sm leading-relaxed mt-3 max-w-lg mx-auto">
-            Every partner below keeps a free listing with us and helps keep the
-            newsletter free for everyone in {ws.area}. Browse the directory,
-            give them a look, and tell them The Gist sent you.
+            Every business below keeps a free listing in this directory.
+            Eligible listings also rotate through the newsletter Community
+            Partners block, five at a time; appearances are not guaranteed.
+            Browse the directory and tell them The Gist sent you.
           </p>
         </div>
 
@@ -234,8 +235,8 @@ export default async function PartnersPage({
           <p className="font-bold text-gray-900 mb-1">Your business belongs here</p>
           <p className="text-sm text-gray-600 leading-relaxed mb-4">
             Community Partner listings are free. Add yours and it shows up on
-            this page, in the morning newsletter rotation, and in front of
-            your neighbors every day.
+            this page, with eligibility for the rotating newsletter
+            Community Partners block, five businesses at a time.
           </p>
           <Link
             href="/sponsor#free-signup"

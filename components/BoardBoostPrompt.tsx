@@ -28,7 +28,7 @@ export default function BoardBoostPrompt({
       <p className="text-green-800 font-semibold mb-1">Event submitted!</p>
       <p className="text-sm text-gray-700 mt-3">
         Add it to the Gist Board for better visibility? ${(BOARD_PRICE_CENTS / 100).toFixed(0)} per
-        week, and you choose 1 to 4 weeks on the next step. It runs in every weekday issue and on
+        week, and you choose 1 to 4 weeks on the next step. It runs in every issue sent while it is live, weekends included, and on
         the Board page, not just the calendar.
       </p>
       <div className="flex flex-col sm:flex-row gap-3 justify-center mt-5">

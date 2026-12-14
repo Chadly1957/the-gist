@@ -50,8 +50,8 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // Starred Community Board subscriptions: one row per live subscription
-  // ($39.99/mo) with the next billing date and the latest paid invoice's
+  // Starred Community Partners subscriptions: one row per live subscription
+  // ($40/mo) with the next billing date and the latest paid invoice's
   // receipt URL, fetched on demand like the week-booking receipts above.
   // A failure just yields null for that row's receipt.
   const starredSubs = await prisma.starredBoardSubscription.findMany({
@@ -99,15 +99,15 @@ export async function GET(req: NextRequest) {
     payments.push({
       id: `starred-${s.id}`,
       paidAt: lastPaidAt.toISOString(),
-      weekLabel: "Starred Community Board",
+      weekLabel: "Starred Community Partners",
       tierLabel: renews ? `Monthly · renews ${renews}` : "Monthly subscription",
-      amountCents: STARRED_PRICE_CENTS,
+      amountCents: s.monthlyAmountCents ?? STARRED_PRICE_CENTS,
       receiptUrl,
     });
   }
 
   // Premium Directory subscriptions: one row per live subscription
-  // ($19.99/mo) with the next billing date and the latest paid invoice's
+  // ($20/mo) with the next billing date and the latest paid invoice's
   // receipt URL, fetched on demand like the week-booking receipts above.
   // A failure just yields null for that row's receipt.
   const premiumSubs = await prisma.premiumDirectorySubscription.findMany({
@@ -157,7 +157,7 @@ export async function GET(req: NextRequest) {
       paidAt: lastPaidAt.toISOString(),
       weekLabel: "Premium Directory Placement",
       tierLabel: renews ? `Monthly · renews ${renews}` : "Monthly subscription",
-      amountCents: PREMIUM_PRICE_CENTS,
+      amountCents: s.monthlyAmountCents ?? PREMIUM_PRICE_CENTS,
       receiptUrl,
     });
   }

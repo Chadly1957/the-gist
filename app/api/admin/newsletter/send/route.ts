@@ -14,6 +14,7 @@ import { fetchWeatherSnapshot, WeatherSnapshot } from "@/lib/weather";
 import { getEmailClient } from "@/lib/email";
 import { signTrackingUrl } from "@/lib/tracking";
 import { blurbToHtml } from "@/lib/url";
+import { loadIssuePlacements, insertPlacementBlocks, markPlacementsDelivered } from "@/lib/package-placements";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = prisma as any;
@@ -80,13 +81,16 @@ export async function POST(req: NextRequest) {
   const dayConfig = await prisma.sponsorDayConfig.findUnique({
     where: await workspaceUnique("date", date),
   });
-  const inArticleCount = Math.max(1, dayConfig?.maxInArticle ?? (parseInt(allSettings.in_article_count || "2") || 2));
+  // Featured cap is one per issue for new placements (packages Phase 1).
+  // Already-approved bookings for the date always render, so a legacy
+  // second booking sold under the old two-slot cap is never dropped.
+  const inArticleCount = Math.max(1, dayConfig?.maxInArticle ?? (parseInt(allSettings.in_article_count || "1") || 1));
 
   const dateEnd = new Date(date + "T00:00:00");
   dateEnd.setDate(dateEnd.getDate() + 30);
   const dateEndStr = dateEnd.toISOString().split("T")[0];
 
-  // Starred Community Board placements ($39.99/mo, max 5): pinned at the
+  // Starred Community Partners placements ($40/mo, max 5): pinned at the
   // top of the Community Partners block in every issue, in first-come
   // (startedAt) order. Fetched first so the rotating query can exclude
   // their listing ids — a starred business must never appear twice in
@@ -167,7 +171,7 @@ export async function POST(req: NextRequest) {
 
   const inArticleAds: InArticleAdItem[] = dateBookings
     .filter((b) => b.type === "in_article")
-    .slice(0, inArticleCount)
+    .slice(0, Math.max(inArticleCount, dateBookings.filter((b) => b.type === "in_article").length))
     .map((b) => ({
       businessName: b.sponsor.businessName,
       headline: b.headline,
@@ -320,13 +324,18 @@ export async function POST(req: NextRequest) {
     // Board lookup never blocks a send.
   }
 
+  // Package placements promised for this issue date. Blocks auto-insert
+  // so a promised featured or compact placement always renders.
+  const placements = await loadIssuePlacements(date);
+  blocks = insertPlacementBlocks(blocks, placements);
+
   // Render HTML once. Open/click tracking links embed a recipient-id
   // placeholder that gets swapped in per-recipient below, so the template
   // only needs to be rendered a single time regardless of list size.
   const htmlBody = renderTemplate(
     blocks,
     articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-    { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems },
+    { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder },
     willSend ? { baseUrl: appUrl, sign: signTrackingUrl } : undefined,
     events,
     pollsMap,
@@ -374,7 +383,7 @@ export async function POST(req: NextRequest) {
     renderTemplate(
       blocks,
       articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-      { spotlights, presentingSponsor, inArticleAds, boardItems },
+      { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder },
       undefined,
       events,
       pollsMap,
@@ -410,6 +419,8 @@ export async function POST(req: NextRequest) {
       dealsCopy,
     },
   });
+
+  if (willSend) await markPlacementsDelivered(placements);
 
   // Link polls to this send
   if (pollsMap.size > 0 && db.poll) {

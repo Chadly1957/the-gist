@@ -11,6 +11,7 @@ import { resolveGuideSpotlightItems } from "@/lib/minis";
 import { getActiveBoardPosts } from "@/lib/board";
 import { fetchWeatherSnapshot, WeatherSnapshot } from "@/lib/weather";
 import { blurbToHtml } from "@/lib/url";
+import { loadIssuePlacements, insertPlacementBlocks } from "@/lib/package-placements";
 
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
@@ -54,7 +55,7 @@ export async function POST(req: NextRequest) {
   const dayConfig = await prisma.sponsorDayConfig.findUnique({
     where: await workspaceUnique("date", date),
   });
-  const inArticleCount = Math.max(1, dayConfig?.maxInArticle ?? (parseInt(allSettings.in_article_count || "2") || 2));
+  const inArticleCount = Math.max(1, dayConfig?.maxInArticle ?? (parseInt(allSettings.in_article_count || "1") || 1));
 
   const dateEnd = new Date(date + "T00:00:00");
   dateEnd.setDate(dateEnd.getDate() + 30);
@@ -178,11 +179,14 @@ export async function POST(req: NextRequest) {
     // Board lookup never blocks a test send.
   }
 
+  const placements = await loadIssuePlacements(date);
+  blocks = insertPlacementBlocks(blocks, placements);
+
   const htmlBody = resolveDealsPlaceholders(
     renderTemplate(
       blocks,
       articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-      { spotlights, presentingSponsor, inArticleAds, boardItems },
+      { spotlights, presentingSponsor, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder },
       undefined,
       events,
       undefined,

@@ -6,6 +6,8 @@ import Stripe from "stripe";
 import {
   createCampaignSponsorInvoice,
   createMonthlySponsorInvoice,
+  createPackageSponsorInvoice,
+  isPackageInvoiceKind,
   isSponsorInvoiceKind,
   SponsorInvoiceError,
 } from "@/lib/sponsor-invoicing";
@@ -56,11 +58,14 @@ export async function POST(req: NextRequest) {
 
   const sponsorId = body.sponsorId?.trim();
   if (!sponsorId) return NextResponse.json({ error: "A sponsor is required." }, { status: 400 });
-  if (!isSponsorInvoiceKind(body.kind)) {
+  if (!isSponsorInvoiceKind(body.kind) && !isPackageInvoiceKind(body.kind)) {
     return NextResponse.json(
-      { error: "Kind must be premium_directory, starred_board, or sponsor_week." },
+      { error: "Kind must be premium_directory, starred_board, sponsor_week, or a package kind." },
       { status: 400 }
     );
+  }
+  if (isPackageInvoiceKind(body.kind) && workspace.slug !== "decatur") {
+    return NextResponse.json({ error: "Packages are Decatur only." }, { status: 400 });
   }
   const kind = body.kind;
 
@@ -72,6 +77,15 @@ export async function POST(req: NextRequest) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
   try {
+    if (isPackageInvoiceKind(kind)) {
+      const invoice = await createPackageSponsorInvoice({
+        stripe,
+        workspaceId: workspace.id,
+        kind,
+        profile,
+      });
+      return NextResponse.json({ ok: true, invoice, invoiceSentTo: profile.email });
+    }
     if (kind === "sponsor_week") {
       const weekStart = body.weekStart?.trim() || "";
       if (!/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {

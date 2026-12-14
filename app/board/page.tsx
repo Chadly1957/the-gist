@@ -58,7 +58,7 @@ export default async function BoardPage() {
           <ol className="space-y-3 text-sm text-gray-600">
             <li className="flex gap-3"><span className="font-bold text-green-700 shrink-0">1.</span>Pick what you are sharing and write it in a minute. Title, a line or two, and a link or way to reach you.</li>
             <li className="flex gap-3"><span className="font-bold text-green-700 shrink-0">2.</span>Pick 1 to 4 weeks and pay $5 per week at checkout. That is the whole price, no subscription, no upsell.</li>
-            <li className="flex gap-3"><span className="font-bold text-green-700 shrink-0">3.</span>It goes live as soon as payment clears, then runs in every weekday issue for your chosen weeks and stays on this page.</li>
+            <li className="flex gap-3"><span className="font-bold text-green-700 shrink-0">3.</span>It goes live as soon as payment clears, then runs in every issue sent while it is live, weekends included, for your chosen weeks and stays on this page.</li>
           </ol>
           <p className="text-xs text-gray-400 mt-4">
             If a post is rejected, what you paid is refunded in full. Anyone can post, readers and businesses alike.

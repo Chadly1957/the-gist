@@ -17,7 +17,7 @@ interface Status {
 function SuccessContent() {
   const searchParams = useSearchParams();
   const sessionId = searchParams.get("session_id");
-  // Starred Community Board checkout lands here with ?starred=1 (no
+  // Starred Community Partners checkout lands here with ?starred=1 (no
   // session_id): show the starred confirmation instead of the week copy.
   const isStarred = searchParams.get("starred") === "1";
   // Premium Directory checkout lands here with ?premium=1 (no
@@ -80,13 +80,13 @@ function SuccessContent() {
           {isStarred ? (
             <>
               <p>1. Your listing shows at the top of the Community Partners block from the next issue.</p>
-              <p>2. It stays there every day while your $39.99/month subscription is active.</p>
+              <p>2. It stays there every day while your $40/month subscription is active.</p>
               <p>3. To cancel, reply to any Gist email — your spot runs to the end of its paid month.</p>
             </>
           ) : isPremium ? (
             <>
               <p>1. Your listing shows at the top of the Partners directory from now.</p>
-              <p>2. It stays there while your $19.99/month subscription is active.</p>
+              <p>2. It stays there while your $20/month subscription is active.</p>
               <p>3. To cancel, reply to any Gist email — your spot runs to the end of its paid month.</p>
             </>
           ) : (

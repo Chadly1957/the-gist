@@ -46,7 +46,7 @@ export async function GET() {
             tier: "standard" as const,
             state: sold ? ("sold" as const) : oneLeft ? ("one_left" as const) : ("available" as const),
             taken: Math.max(...states.map((s) => s?.taken ?? 0)),
-            slots: 2,
+            slots: 1,
           },
         ],
       };
@@ -58,7 +58,7 @@ export async function GET() {
     tiers: {
       standard: {
         priceCents: CAMPAIGN_BUNDLE_PRICE_CENTS,
-        slots: 2,
+        slots: 1,
         label: "7-Issue Featured Campaign (Both Cities)",
       },
     },

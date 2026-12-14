@@ -63,6 +63,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     { path: "/local", priority: 0.8 },
     { path: "/partners", priority: 0.7 },
     { path: "/sponsor", priority: 0.7 },
+    { path: "/free-listing", priority: 0.7 },
     { path: "/products", priority: 0.6 },
     { path: "/deals", priority: 0.6 },
     { path: "/join", priority: 0.8 },

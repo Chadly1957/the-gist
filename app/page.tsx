@@ -381,54 +381,94 @@ function CityLandingPage() {
                   Reach {workspace.area}<br />readers every day.
                 </h2>
                 <p className="text-green-200 text-base leading-relaxed mb-8 max-w-md">
-                  Connect your business with engaged, local subscribers who actually read their newsletter. Five tiers designed for every budget, starting free.
+                  Your neighbors read The Gist every morning. Start with a free listing, or pick a paid package and we handle the placements.
                 </p>
-                <Link
-                  href="/sponsor"
-                  className="inline-flex items-center gap-2 bg-white text-green-900 font-bold px-6 py-3.5 rounded-xl text-sm hover:bg-green-50 transition-colors"
-                >
-                  See Sponsorship Options
-                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" />
-                  </svg>
-                </Link>
+                <div className="flex flex-wrap gap-3">
+                  <Link
+                    href="/free-listing"
+                    className="inline-flex items-center gap-2 bg-white text-green-900 font-bold px-6 py-3.5 rounded-xl text-sm hover:bg-green-50 transition-colors"
+                  >
+                    Get your free listing
+                    <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3" />
+                    </svg>
+                  </Link>
+                  <Link
+                    href="/sponsor"
+                    className="inline-flex items-center gap-2 border border-green-400 text-white font-bold px-6 py-3.5 rounded-xl text-sm hover:bg-green-800 transition-colors"
+                  >
+                    {brand === "effingham" ? "See paid options" : "See paid packages"}
+                  </Link>
+                </div>
               </div>
 
-              {/* Right: tier cards */}
+              {/* Right: tier cards. Decatur leads with goal packages;
+                  Effingham keeps its own a la carte pricing and never
+                  shows Decatur package prices. */}
               <div className="space-y-3">
-                {[
-                  {
-                    name: "Business Directory",
-                    price: "Free",
-                    desc: "Your listing in the public directory, event submissions, and rotating Spotlight eligibility.",
-                    accent: "bg-green-800 border-green-700",
-                  },
-                  {
-                    name: "Premium Directory Placement",
-                    price: "$19.99/mo",
-                    desc: "Be found first: your listing pinned at the top of the Partners directory, above every category. Per city, unlimited spots.",
-                    accent: "bg-green-800 border-green-700",
-                  },
-                  {
-                    name: "Starred Community Partners",
-                    price: "$39.99/mo",
-                    desc: "Show up every day: your listing pinned atop the Community Partners block in every daily issue. Only 5 spots per city.",
-                    accent: "bg-green-800 border-green-700",
-                  },
-                  {
-                    name: "7-Issue Featured Campaign",
-                    price: "$150 · $99",
-                    desc: "One featured promotion in 7 consecutive daily issues. $150 in Decatur, $99 in Effingham, $229 for both.",
-                    accent: "bg-green-800 border-green-700",
-                  },
-                  {
-                    name: "Presenting Partnership",
-                    price: "$333/mo",
-                    desc: "Logo in every issue, 10+ features a month, and an exclusive category. Limited to 4 per city.",
-                    accent: "bg-green-800 border-green-600",
-                  },
-                ].map((tier) => (
-                  <Link key={tier.name} href="/sponsor" className={`flex items-center gap-4 ${tier.accent} border rounded-xl px-5 py-4 hover:border-green-500 transition-colors`}>
+                {(brand === "effingham"
+                  ? [
+                      {
+                        name: "Business Directory",
+                        price: "Free",
+                        desc: "Your listing in the public directory, event submissions, and rotating Spotlight eligibility.",
+                        accent: "bg-green-800 border-green-700",
+                        href: "/free-listing",
+                      },
+                      {
+                        name: "Premium Directory Placement",
+                        price: "$20/mo",
+                        desc: "Your listing in the featured group at the top of the Partners directory. Per city, unlimited spots.",
+                        accent: "bg-green-800 border-green-700",
+                        href: "/sponsor",
+                      },
+                      {
+                        name: "Starred Community Partners",
+                        price: "$40/mo",
+                        desc: "Show up every day: your listing pinned atop the Community Partners block in every daily issue. Only 5 spots per city.",
+                        accent: "bg-green-800 border-green-700",
+                        href: "/sponsor",
+                      },
+                      {
+                        name: "7-Issue Featured Campaign",
+                        price: "$99",
+                        desc: "One featured promotion in 7 consecutive daily Effingham issues, weekends included. Packages are launching in Decatur first.",
+                        accent: "bg-green-800 border-green-600",
+                        href: "/sponsor",
+                      },
+                    ]
+                  : [
+                      {
+                        name: "Business Directory",
+                        price: "Free",
+                        desc: "Your listing in the public directory, event submissions, and rotating Spotlight eligibility.",
+                        accent: "bg-green-800 border-green-700",
+                        href: "/free-listing",
+                      },
+                      {
+                        name: "Local Visibility",
+                        price: "$59/mo",
+                        desc: "Stay recognizable: 4 solo spotlight listings a month, Premium Directory placement, and a Welcome Offer Wall bonus listing.",
+                        accent: "bg-green-800 border-green-700",
+                        href: "/sponsor",
+                      },
+                      {
+                        name: "Customer Action",
+                        price: "$149/mo",
+                        desc: "Promote one offer: 4 featured ads and 4 solo spotlight listings a month, creative help, and agreed action tracking.",
+                        accent: "bg-green-800 border-green-500",
+                        href: "/sponsor",
+                      },
+                      {
+                        name: "Presenting Partner",
+                        price: "$299/mo",
+                        desc: "Sustained prominence: 8 featured ads, 4 solo spotlight listings, Starred placement every issue, monthly review. Two positions.",
+                        accent: "bg-green-800 border-green-600",
+                        href: "/sponsor",
+                      },
+                    ]
+                ).map((tier) => (
+                  <Link key={tier.name} href={tier.href} className={`flex items-center gap-4 ${tier.accent} border rounded-xl px-5 py-4 hover:border-green-500 transition-colors`}>
                     <div className="flex-1 min-w-0">
                       <p className="text-white font-semibold text-sm">{tier.name}</p>
                       <p className="text-green-300 text-xs mt-0.5 leading-relaxed">{tier.desc}</p>
