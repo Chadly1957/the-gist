@@ -16,7 +16,7 @@ export const dynamic = "force-dynamic";
 const OWNER_EMAIL = "chad@thegistdecatur.com";
 const ALLOWED_KEYS: Record<string, string> = {
   ...Object.fromEntries(PACKAGES.map((p) => [p.key, p.name])),
-  compact_single: "Compact Newsletter Reminder (single)",
+  compact_single: "Solo Community Partner Spotlight (single issue)",
   featured_single: "Single Featured Ad",
   offer_wall: "Welcome Offer Wall",
 };

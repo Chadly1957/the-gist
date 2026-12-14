@@ -145,7 +145,9 @@ export interface InArticleAdItem {
 }
 
 // Package placements (Decatur packages Phase 1). One featured ad and
-// one compact reminder per issue, scheduled on the manual placement
+// one solo spotlight listing per issue (the client's Community Partner
+// listing spotlighted on its own; internal format name: compact),
+// scheduled on the manual placement
 // calendar in Admin > Packages and rendered from PlacementEntry rows.
 export interface PackagePlacementItem {
   businessName: string;
@@ -972,16 +974,34 @@ function renderFeaturedAd(item: PackagePlacementItem | null | undefined, trackin
     </div>`;
 }
 
+// Solo spotlight listing: the client's Community Partner listing
+// spotlighted on its own, rendered as a single spotlight card in the
+// same format as the Community Partners spotlight block (logo, name,
+// message, button), labeled as advertising. One per issue.
 function renderCompactReminder(item: PackagePlacementItem | null | undefined, tracking?: TrackingConfig): string {
   if (!item) return "";
   const ctaUrl = item.ctaUrl ? trackedUrl(tracking, item.ctaUrl, "compact_reminder", item.businessName) : "";
-  const text = `${escapeHtml(item.businessName)}: ${escapeHtml(item.body)}`;
+  const name = escapeHtml(item.businessName);
   return `
-    <div class="block" style="padding-top:8px;padding-bottom:8px;">
-      <div style="border-left:3px solid #166534;background:#f9fafb;padding:12px 16px;">
-        <div style="font-family:sans-serif;font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#6b7280;margin-bottom:4px;">Advertisement</div>
-        <div style="font-size:14px;color:#374151;line-height:1.6;font-family:sans-serif;">${ctaUrl ? `<a href="${ctaUrl}" style="color:#166534;font-weight:600;text-decoration:none;">${text}</a>` : text}</div>
+    <div style="padding:20px 40px;">
+      <div style="font-family:sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#6b7280;margin-bottom:14px;padding-bottom:8px;border-bottom:2px solid #e5e7eb;">
+        Community Partner Spotlight
       </div>
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #e5e7eb;border-radius:8px;margin-bottom:12px;">
+        <tr>
+          <td width="88" valign="top" style="padding:14px 0 14px 14px;">
+            ${item.imageUrl
+              ? `<img src="${escapeHtml(item.imageUrl)}" alt="${name}" width="72" height="72" style="display:block;width:72px;height:72px;border-radius:6px;object-fit:contain;border:1px solid #f3f4f6;" />`
+              : `<div style="width:72px;height:72px;border-radius:6px;background:#f3f4f6;border:1px solid #e5e7eb;"></div>`}
+          </td>
+          <td valign="middle" style="padding:14px;">
+            <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#6b7280;font-family:sans-serif;margin-bottom:2px;">Advertisement</div>
+            <div style="font-size:14px;font-weight:700;color:#111827;font-family:sans-serif;margin-bottom:4px;">${name}</div>
+            <div style="font-size:13px;color:#4b5563;line-height:1.5;font-family:sans-serif;margin-bottom:10px;">${escapeHtml(item.body)}</div>
+            ${ctaUrl ? `<a href="${ctaUrl}" style="display:inline-block;background:#166534;color:#ffffff;padding:7px 14px;border-radius:4px;text-decoration:none;font-size:12px;font-family:sans-serif;font-weight:600;white-space:nowrap;">${escapeHtml(item.ctaLabel || "Learn More")}</a>` : ""}
+          </td>
+        </tr>
+      </table>
     </div>`;
 }
 

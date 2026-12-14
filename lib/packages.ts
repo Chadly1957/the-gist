@@ -28,7 +28,7 @@ export const PACKAGES: PackageDef[] = [
     name: "Local Visibility",
     priceCents: 5900,
     goal: "Stay recognizable and easy to find.",
-    tagline: "Stay on the local radar. A weekly newsletter reminder, a premium directory listing, and an offer for new subscribers, all in one affordable monthly plan.",
+    tagline: "Stay on the local radar. Your listing spotlighted on its own in the newsletter each week, a premium directory listing, and an offer for new subscribers, all in one affordable monthly plan.",
     featuredPerMonth: 0,
     compactPerMonth: 4,
     starred: false,
@@ -73,7 +73,9 @@ export function packageByKey(key: string): PackageDef | null {
 
 // Inventory rules (Phase 1 defaults, Dec 14, 2026):
 // - Calendar-month cycle. Package counts are per calendar month.
-// - At most one featured ad and one compact reminder per issue.
+// - At most one featured ad and one solo spotlight listing per issue.
+//   A solo spotlight listing is the client's Community Partner listing
+//   spotlighted on its own in the newsletter (internal format: compact).
 // - A client's featured and compact appearances land on different dates.
 // - Starred Community Partners cap is 5 per city; a Presenting Partner
 //   consumes one of the five. Presenting Partners cap at two initially.
@@ -84,7 +86,7 @@ export const COMPACT_WORD_LIMIT = 30;
 export const PACKAGE_TERMS: string[] = [
   "Packages are Decatur only and start by application. We check the placement calendar and category before accepting payment, so we never sell inventory we do not have.",
   "Paid in advance for one calendar month. Cancel before the next renewal and benefits run through the paid period. A three-month working relationship is recommended, not required.",
-  "Placement counts are exact: featured ads and compact reminders are scheduled on separate dates, at most one of each per issue. Unused placements do not roll over.",
+  "Placement counts are exact: featured ads and solo spotlight listings are scheduled on separate dates, at most one of each per issue. Unused placements do not roll over.",
   "We guarantee the agreed placements, and correct or credit any placement we miss. We do not guarantee clicks, leads, customers, or return on investment.",
   "Creative includes one approval round per variation. Assets are due three business days before the first placement; a refresh is an offer or copy swap in the same format, not a rebuild.",
   "Action tracking uses one tracked link and/or one redemption code agreed at setup. Custom websites, funnels, photography, and video are not included.",

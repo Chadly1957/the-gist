@@ -132,7 +132,7 @@ export async function POST(req: NextRequest) {
   }
   const limit = format === "featured" ? FEATURED_WORD_LIMIT : COMPACT_WORD_LIMIT;
   if (wordCount(text) > limit) {
-    return NextResponse.json({ error: `${format === "featured" ? "Featured ads" : "Compact reminders"} are up to ${limit} words. This copy is ${wordCount(text)} words.` }, { status: 400 });
+    return NextResponse.json({ error: `${format === "featured" ? "Featured ads" : "Solo spotlight listings"} are up to ${limit} words. This copy is ${wordCount(text)} words.` }, { status: 400 });
   }
   const ctaUrl = str(body.ctaUrl, 500);
   if (ctaUrl && !/^https?:\/\//i.test(ctaUrl)) {
@@ -169,7 +169,7 @@ export async function POST(req: NextRequest) {
   const clash = sameDay.find((e) => e.businessName.toLowerCase() === businessName.toLowerCase());
   if (clash) {
     return NextResponse.json(
-      { error: `${businessName} already has a ${clash.format} placement on ${date}. Featured and compact appearances land on different dates.` },
+      { error: `${businessName} already has a ${clash.format} placement on ${date}. Featured and solo spotlight appearances land on different dates.` },
       { status: 409 }
     );
   }

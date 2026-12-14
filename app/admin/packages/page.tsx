@@ -49,7 +49,7 @@ const PACKAGE_LABELS: Record<string, string> = {
   local_visibility: "Local Visibility $59/mo",
   customer_action: "Customer Action $149/mo",
   presenting_partner: "Presenting Partner $299/mo",
-  compact_single: "Compact Reminder $10",
+  compact_single: "Solo Spotlight $10",
   featured_single: "Single Featured Ad $25",
   offer_wall: "Welcome Offer Wall $20/mo",
 };
@@ -121,7 +121,7 @@ export default function PackagesAdminPage() {
       <h1 className="text-2xl font-extrabold mb-1">Packages</h1>
       <p className="text-sm text-gray-500 mb-4">
         Decatur advertising packages sell by application. Check this calendar and the category, then invoice
-        through Admin, Sponsors. One featured ad and one compact reminder per issue; a client never has both on the same date.
+        through Admin, Sponsors. One featured ad and one solo spotlight listing per issue; a client never has both on the same date. A solo spotlight is the client's Community Partner listing on its own in the newsletter.
         {capacity && <> Starred spots used: {capacity.starredUsed} of {capacity.starredCap}. Presenting Partners: {capacity.presentingActive} of {capacity.presentingCap}.</>}
       </p>
       {notice && <p className="mb-4 text-sm bg-amber-50 border border-amber-200 rounded-lg px-4 py-3">{notice}</p>}
@@ -166,7 +166,7 @@ export default function PackagesAdminPage() {
             <div key={day} className="border border-gray-200 rounded-lg p-2 bg-white min-h-[76px]">
               <p className="text-xs font-bold text-gray-500">{Number(day.slice(8))}</p>
               <p className="text-[11px] mt-1">{featured ? <>Featured: <strong>{featured.businessName}</strong>{featured.status === "delivered" ? " (sent)" : ""}</> : campaign ? <>Featured campaign: <strong>{campaign.businessName}</strong></> : <span className="text-gray-400">Featured open</span>}</p>
-              <p className="text-[11px]">{compact ? <>Compact: <strong>{compact.businessName}</strong>{compact.status === "delivered" ? " (sent)" : ""}</> : <span className="text-gray-400">Compact open</span>}</p>
+              <p className="text-[11px]">{compact ? <>Spotlight: <strong>{compact.businessName}</strong>{compact.status === "delivered" ? " (sent)" : ""}</> : <span className="text-gray-400">Spotlight open</span>}</p>
             </div>
           );
         })}
@@ -180,7 +180,7 @@ export default function PackagesAdminPage() {
         </select>
         <select value={form.format} onChange={(e) => setForm({ ...form, format: e.target.value })} className={inputCls}>
           <option value="featured">Featured ad (up to 70 words, after the intro)</option>
-          <option value="compact">Compact reminder (up to 30 words, before the Board)</option>
+          <option value="compact">Solo spotlight listing (their Community Partner listing on its own, up to 30 words, before the Board)</option>
         </select>
         <input required type="date" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} className={inputCls} />
         <input placeholder="Headline (featured only, defaults to business name)" value={form.headline} onChange={(e) => setForm({ ...form, headline: e.target.value })} className={inputCls} />
@@ -199,7 +199,7 @@ export default function PackagesAdminPage() {
         <div key={s.businessName} className="border border-gray-200 rounded-xl p-4 bg-white mb-3">
           <strong>{s.businessName}</strong>
           <p className="text-sm text-gray-600 mt-1">
-            Featured delivered {s.deliveredFeatured} of {s.promisedFeatured} promised. Compact delivered {s.deliveredCompact} of {s.promisedCompact} promised.
+            Featured delivered {s.deliveredFeatured} of {s.promisedFeatured} promised. Solo spotlights delivered {s.deliveredCompact} of {s.promisedCompact} promised.
             Confirmed actions: {s.actions}. Recorded clicks (totals, not unique people):{" "}
             {Object.entries(s.clicks).length ? Object.entries(s.clicks).map(([t, c]) => `${t} ${c}`).join(", ") : "none recorded yet"}.
           </p>

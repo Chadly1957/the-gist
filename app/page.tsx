@@ -435,19 +435,19 @@ function CityLandingPage() {
                       {
                         name: "Local Visibility",
                         price: "$59/mo",
-                        desc: "Stay recognizable: 4 compact reminders a month, Premium Directory placement, and a Welcome Offer Wall bonus listing.",
+                        desc: "Stay recognizable: 4 solo spotlight listings a month, Premium Directory placement, and a Welcome Offer Wall bonus listing.",
                         accent: "bg-green-800 border-green-700",
                       },
                       {
                         name: "Customer Action",
                         price: "$149/mo",
-                        desc: "Promote one offer: 4 featured ads and 4 compact reminders a month, creative help, and agreed action tracking.",
+                        desc: "Promote one offer: 4 featured ads and 4 solo spotlight listings a month, creative help, and agreed action tracking.",
                         accent: "bg-green-800 border-green-500",
                       },
                       {
                         name: "Presenting Partner",
                         price: "$299/mo",
-                        desc: "Sustained prominence: 8 featured ads, 4 compact reminders, Starred placement every issue, monthly review. Two positions.",
+                        desc: "Sustained prominence: 8 featured ads, 4 solo spotlight listings, Starred placement every issue, monthly review. Two positions.",
                         accent: "bg-green-800 border-green-600",
                       },
                     ]

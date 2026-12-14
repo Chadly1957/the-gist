@@ -4,7 +4,9 @@ import { basePrisma } from "@/lib/db-base";
 
 export const dynamic = "force-dynamic";
 
-// Sponsorship landing page: one combined-markets page served on both
+// Sponsorship landing page, served on both city domains. Each city
+// sees its own audience count and pricing; Decatur packages never
+// leak onto the Effingham page.
 // city domains. Audience counts are pulled live from the database on
 // every request so the page can never go stale; if the database is
 // unreachable we pass null and the landing falls back to conservative
@@ -16,7 +18,7 @@ async function getAudienceCounts(): Promise<AudienceCounts | null> {
       basePrisma.subscriber.count({ where: { active: true, workspace: { slug: "effingham" } } }),
     ]);
     if (decatur <= 0 && effingham <= 0) return null;
-    return { decatur, effingham, combined: decatur + effingham };
+    return { decatur, effingham };
   } catch {
     return null;
   }
