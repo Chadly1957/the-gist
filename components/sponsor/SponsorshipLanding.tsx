@@ -146,7 +146,11 @@ export default function SponsorshipLanding({ audienceCounts = null, variant = "p
     effingham: `Effingham: ${formatCount(counts.effingham, countsExact)} subscriptions · approximately 30-mile editorial coverage radius`,
   };
   const { workspace } = useWorkspace();
-  const [market, setMarket] = useState<Market>(workspace.slug === "effingham" ? "effingham" : "decatur");
+  const [marketChoice, setMarket] = useState<Market>(workspace.slug === "effingham" ? "effingham" : "decatur");
+  // Effingham lock (Dec 2026 audit): Decatur package pricing never shows
+  // on the Effingham site, so the market toggle cannot reveal it there.
+  // Decatur visitors can still browse Effingham options.
+  const market: Market = workspace.slug === "effingham" ? "effingham" : marketChoice;
   const [selectedPackage, setSelectedPackage] = useState<string>("customer_action");
   const [interest, setInterest] = useState<Interest>(variant === "paid" && workspace.slug === "decatur" ? "package" : variant === "paid" ? "campaign" : "free");
   const [openFaq, setOpenFaq] = useState<number | null>(null);
@@ -1335,6 +1339,7 @@ export default function SponsorshipLanding({ audienceCounts = null, variant = "p
             </p>
           </div>
           <div>
+            {workspace.slug !== "effingham" && (
             <div className="inline-flex rounded-full border p-1 bg-white" style={{ borderColor: BORDER }}>
               {(["decatur", "effingham"] as Market[]).map((m) => (
                 <button key={m} onClick={() => setMarket(m)} className="px-4 py-2 rounded-full text-sm font-bold transition-colors"
@@ -1343,6 +1348,7 @@ export default function SponsorshipLanding({ audienceCounts = null, variant = "p
                 </button>
               ))}
             </div>
+            )}
             <p className="text-xs mt-2 text-right" style={{ color: MUTED }}>{marketLine[market]}</p>
           </div>
         </div>

@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { getWeekBookingStats, shapePortalWeekBooking } from "@/lib/sponsor-week-stats";
 import { STARRED_LIVE_STATUSES, STARRED_MAX_SPOTS } from "@/lib/starred-board";
 import { personalCellData } from "@/lib/personal-cell";
+import { getPortalPackage } from "@/lib/portal-package-data";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,7 @@ export async function GET(req: NextRequest) {
   const clicks = await prisma.linkClick.findMany({
     where: {
       label: profile.businessName,
-      linkType: { in: ["spotlight", "in_article_ad", "presenting_sponsor"] },
+      linkType: { in: ["spotlight", "in_article_ad", "presenting_sponsor", "featured_ad", "compact_reminder"] },
     },
     select: { linkType: true, createdAt: true },
   });
@@ -178,7 +179,7 @@ export async function GET(req: NextRequest) {
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
   }));
   const starredTaken = await prisma.starredBoardSubscription.count({
-    where: { status: { in: [...STARRED_LIVE_STATUSES] } },
+    where: { workspaceId: profile.workspaceId, status: { in: [...STARRED_LIVE_STATUSES] } },
   });
   const starredAvailability = {
     spotsTotal: STARRED_MAX_SPOTS,
@@ -203,8 +204,18 @@ export async function GET(req: NextRequest) {
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
   }));
 
+  // Package state for this business (Dec 2026): catalog, capacity, own
+  // clients/applications/placements. Decatur pricing never reaches an
+  // Effingham portal; see lib/portal-package-data.
+  const packageState = await getPortalPackage(profile).catch(() => null);
+
+  // Never echo the magic token back: the portal already holds it in the
+  // URL, and the profile object should not carry the credential around.
+  const { magicToken: _magicToken, ...safeProfile } = profile;
+
   return NextResponse.json({
-    profile,
+    profile: safeProfile,
+    packageState,
     analytics: {
       spotlightClicks,
       spotlightImpressions,

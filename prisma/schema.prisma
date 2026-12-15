@@ -1463,6 +1463,7 @@ model PackageApplication {
   workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   id           String    @id @default(cuid())
   packageKey   String // local_visibility | customer_action | presenting_partner | compact_single | featured_single | offer_wall
+  sponsorId    String? // SponsorProfile id when applied from the portal
   businessName String
   contactName  String
   email        String
@@ -1512,6 +1513,17 @@ model PlacementEntry {
   packageClientId String?
   cycleMonth      String? // YYYY-MM the placement counts against
   source          String  @default("manual") // manual | auto_proposed | make_good
+  // Client-proposed ad edit from the sponsor portal (Dec 2026). Pending
+  // fields never render; Chad approves in Admin > Packages, which copies
+  // them over the live fields. editStatus: none | pending | approved |
+  // rejected.
+  pendingHeadline String?
+  pendingBody     String?
+  pendingCtaLabel String?
+  pendingCtaUrl   String?
+  pendingImageUrl String?
+  editStatus      String  @default("none")
+  editSubmittedAt DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 

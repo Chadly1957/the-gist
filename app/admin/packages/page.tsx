@@ -40,6 +40,12 @@ interface Entry {
   cycleMonth: string | null;
   source: string;
   notes: string | null;
+  editStatus?: string;
+  pendingHeadline?: string | null;
+  pendingBody?: string | null;
+  pendingCtaLabel?: string | null;
+  pendingCtaUrl?: string | null;
+  pendingImageUrl?: string | null;
 }
 interface Summary {
   businessName: string;
@@ -550,6 +556,18 @@ export default function PackagesAdminPage() {
               <input type="number" min={0} defaultValue={e.actionCount} onBlur={(ev) => patch("entry", e.id, { actionCount: Number(ev.target.value) })} className="w-16 ml-1 border border-gray-300 rounded-lg px-2 py-1" />
             </label>
             {(e.status === "scheduled" || e.status === "proposed") && <button onClick={() => removeEntry(e.id)} className="text-red-600 text-xs font-semibold">Remove</button>}
+            {e.editStatus === "pending" && e.pendingBody && (
+              <div className="w-full bg-amber-50 border border-amber-200 rounded-lg p-3">
+                <p className="text-xs font-bold text-amber-900">Client edit awaiting your approval</p>
+                <p className="text-sm text-gray-700 mt-1"><strong>{e.pendingHeadline || "(no headline)"}</strong> {e.pendingBody}</p>
+                <p className="text-xs text-gray-500 mt-1">Button: {e.pendingCtaLabel || "(none)"} {e.pendingCtaUrl || ""} · Image: {e.pendingImageUrl || "(none)"}</p>
+                <p className="text-xs text-gray-400 mt-1">Live now: {e.headline || "(no headline)"} {e.body}</p>
+                <div className="flex gap-2 mt-2">
+                  <button className={primaryBtnCls} onClick={() => act("review_placement_edit", { entryId: e.id, decision: "approve" }, "Client edit approved and live on that placement.")}>Approve edit</button>
+                  <button className={btnCls} onClick={() => act("review_placement_edit", { entryId: e.id, decision: "reject" }, "Client edit rejected; live ad unchanged.")}>Reject</button>
+                </div>
+              </div>
+            )}
           </div>
         ))}
       </div>
