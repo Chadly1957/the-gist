@@ -83,8 +83,6 @@ export async function GET() {
   return NextResponse.json({
     campaigns: campaigns.map((c) => shape(c, statsByCampaign.get(c.id) ?? null)),
     counts: summary.counts,
-    excluded: summary.excluded,
-    excludedCounts: summary.excludedCounts,
   });
 }
 
