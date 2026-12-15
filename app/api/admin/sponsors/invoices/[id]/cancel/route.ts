@@ -92,6 +92,15 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
       await basePrisma.starredBoardSubscription.deleteMany({
         where: { stripeSubscriptionId: record.stripeSubscriptionId, status: "pending_payment" },
       });
+    } else if (record.kind.startsWith("package_")) {
+      // Unpaid package invoice: discard the pending entitlement hold so
+      // the Presenting position, category, and Starred pool spot free up.
+      const { discardPendingPackageClient } = await import("@/lib/package-fulfillment");
+      const client = await basePrisma.packageClient.findUnique({
+        where: { stripeSubscriptionId: record.stripeSubscriptionId },
+        select: { id: true },
+      });
+      if (client) await discardPendingPackageClient(client.id);
     }
   }
   await basePrisma.sponsorInvoice.update({

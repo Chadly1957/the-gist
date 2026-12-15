@@ -17,6 +17,11 @@ export interface PackageDef {
   featuredPerMonth: number;
   compactPerMonth: number;
   starred: boolean;
+  // Fulfillment automation entitlements (Dec 2026).
+  refreshesPerMonth: number;
+  campaignCount: number; // creative campaigns included
+  variationsPerCampaign: number;
+  monthlyReview: boolean;
   creative: string;
   refreshes: string;
   reporting: string;
@@ -35,6 +40,10 @@ export const PACKAGES: PackageDef[] = [
     featuredPerMonth: 0,
     compactPerMonth: 4,
     starred: false,
+    refreshesPerMonth: 1,
+    campaignCount: 1,
+    variationsPerCampaign: 1,
+    monthlyReview: false,
     creative: "We lightly edit and format one message you supply.",
     refreshes: "One message update per month.",
     reporting: "Delivery dates and recorded advertiser-link clicks.",
@@ -49,6 +58,10 @@ export const PACKAGES: PackageDef[] = [
     featuredPerMonth: 4,
     compactPerMonth: 4,
     starred: false,
+    refreshesPerMonth: 1,
+    campaignCount: 1,
+    variationsPerCampaign: 2,
+    monthlyReview: false,
     creative: "One campaign developed with you, with two message variations.",
     refreshes: "One campaign refresh per month.",
     reporting: "Delivery, recorded clicks, and agreed action tracking with one tracked link and/or redemption code.",
@@ -65,6 +78,10 @@ export const PACKAGES: PackageDef[] = [
     featuredPerMonth: 8,
     compactPerMonth: 4,
     starred: true,
+    refreshesPerMonth: 2,
+    campaignCount: 2,
+    variationsPerCampaign: 2,
+    monthlyReview: true,
     creative: "Up to two campaigns, with two message variations each.",
     refreshes: "Two campaign refreshes per month.",
     reporting: "Delivery, recorded clicks, agreed action tracking, and a 20-minute monthly review.",
@@ -89,6 +106,18 @@ export function packageBySlug(slug: string): PackageDef | null {
 // - Starred Community Partners cap is 5 per city; a Presenting Partner
 //   consumes one of the five. Presenting Partners cap at two initially.
 export const PRESENTING_PACKAGE_CAP = 2;
+// Welcome Offer Wall bonus queue: at most this many approved offers run
+// at once (internal default, Chad can change it). One active offer per
+// business; offers expire when the package ends.
+export const OFFER_WALL_ACTIVE_CAP = 12;
+// Creative assets are due this many business days before the first
+// placement of the cycle.
+export const ASSET_LEAD_BUSINESS_DAYS = 3;
+// A pending package invoice holds its Presenting position, category, and
+// Starred pool spot for this many days (invoices are due in 7).
+export const PACKAGE_HOLD_DAYS = 10;
+export const PACKAGE_REVIEW_BOOKING_URL =
+  "https://calendar.app.google/wmKY9DkDbZxFk2Ah8";
 export const FEATURED_WORD_LIMIT = 70;
 export const COMPACT_WORD_LIMIT = 30;
 

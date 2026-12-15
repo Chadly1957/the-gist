@@ -418,13 +418,22 @@ export async function createCampaignSponsorInvoice(args: {
   }
 }
 
-// Advertising packages by invoice (Decatur Phase 1). A package is a
-// monthly send-invoice subscription at the package price; entitlements
-// are fulfilled manually from Admin > Packages (placement calendar,
-// Premium and Starred set up by Chad), so there is no entitlement row
-// to activate. The SponsorInvoice record keeps the admin list truthful
-// and the webhook flips it to paid.
+// Advertising packages by invoice (Decatur). A package is a monthly
+// send-invoice subscription at the package price. Fulfillment is
+// automated through the entitlement ledger (lib/package-fulfillment):
+// the pending PackageClient reserves scarce inventory (Presenting cap,
+// category, Starred pool spot) before the Stripe subscription exists,
+// and the webhook grants Premium/Starred, credits, the Offer Wall
+// queue entry, and a proposed placement schedule when invoice.paid
+// lands. On any Stripe failure the subscription is cancelled and the
+// hold discarded, so an unsent invoice never squats on inventory.
 import { PACKAGES, packageByKey } from "./packages";
+import {
+  PackageFulfillmentError,
+  attachPackageInvoice,
+  createPendingPackageClient,
+  discardPendingPackageClient,
+} from "./package-fulfillment";
 
 export const PACKAGE_INVOICE_KINDS = PACKAGES.map((p) => `package_${p.key}`);
 export function isPackageInvoiceKind(v: unknown): v is string {
@@ -440,51 +449,97 @@ export async function createPackageSponsorInvoice(args: {
   const { stripe, workspaceId, kind, profile } = args;
   const def = packageByKey(kind.replace(/^package_/, ""));
   if (!def) throw new SponsorInvoiceError("Unknown package.", 400);
-  const lookupKey = `package_${def.key}_monthly_${def.priceCents}`;
-  const existing = await stripe.prices.list({ lookup_keys: [lookupKey], limit: 1 });
-  let priceId = existing.data[0]?.id;
-  if (!priceId) {
-    const product = await stripe.products.create({ name: `The Gist Decatur ${def.name}` });
-    const price = await stripe.prices.create({
-      product: product.id,
-      currency: "usd",
-      unit_amount: def.priceCents,
-      recurring: { interval: "month" },
-      lookup_key: lookupKey,
-    });
-    priceId = price.id;
-  }
-  const customerId = await getOrCreateSponsorCustomer(stripe, profile);
-  const subscription = await stripe.subscriptions.create({
-    customer: customerId,
-    collection_method: "send_invoice",
-    days_until_due: 7,
-    description: `${def.name} package, The Gist Decatur, ${profile.businessName}`,
-    items: [{ price: priceId }],
-    expand: ["latest_invoice"],
-    metadata: { workspaceId, kind, sponsorId: profile.id, businessName: profile.businessName },
-  });
-  let firstInvoice: Stripe.Invoice | null =
-    typeof subscription.latest_invoice === "object" ? subscription.latest_invoice : null;
-  if (!firstInvoice) {
-    const list = await stripe.invoices.list({ subscription: subscription.id, limit: 1 });
-    firstInvoice = list.data[0] ?? null;
-  }
-  if (!firstInvoice) {
-    await stripe.subscriptions.cancel(subscription.id).catch(() => {});
-    throw new Error("Stripe did not create a first invoice for the subscription.");
-  }
-  return basePrisma.sponsorInvoice.create({
-    data: {
+
+  let client;
+  try {
+    client = await createPendingPackageClient({
       workspaceId,
+      packageKey: def.key,
       sponsorId: profile.id,
-      kind,
-      amountCents: def.priceCents,
-      stripeInvoiceId: firstInvoice.id,
+      businessName: profile.businessName,
+      contactName: profile.contactName,
+      email: profile.email,
+      category: null,
+    });
+  } catch (err) {
+    if (err instanceof PackageFulfillmentError) {
+      throw new SponsorInvoiceError(err.message, err.status);
+    }
+    throw err;
+  }
+
+  let subscriptionId: string | null = null;
+  try {
+    // Re-invoicing the same package replaces the pending subscription
+    // instead of leaving two unpaid subscriptions alive.
+    if (client.stripeSubscriptionId) {
+      await stripe.subscriptions.cancel(client.stripeSubscriptionId).catch(() => {});
+    }
+    const lookupKey = `package_${def.key}_monthly_${def.priceCents}`;
+    const existing = await stripe.prices.list({ lookup_keys: [lookupKey], limit: 1 });
+    let priceId = existing.data[0]?.id;
+    if (!priceId) {
+      const product = await stripe.products.create({ name: `The Gist Decatur ${def.name}` });
+      const price = await stripe.prices.create({
+        product: product.id,
+        currency: "usd",
+        unit_amount: def.priceCents,
+        recurring: { interval: "month" },
+        lookup_key: lookupKey,
+      });
+      priceId = price.id;
+    }
+    const customerId = await getOrCreateSponsorCustomer(stripe, profile);
+    const subscription = await stripe.subscriptions.create({
+      customer: customerId,
+      collection_method: "send_invoice",
+      days_until_due: 7,
+      description: `${def.name} package, The Gist Decatur, ${profile.businessName}`,
+      items: [{ price: priceId }],
+      expand: ["latest_invoice"],
+      metadata: {
+        workspaceId,
+        kind,
+        sponsorId: profile.id,
+        businessName: profile.businessName,
+        packageClientId: client.id,
+      },
+    });
+    subscriptionId = subscription.id;
+    let firstInvoice: Stripe.Invoice | null =
+      typeof subscription.latest_invoice === "object" ? subscription.latest_invoice : null;
+    if (!firstInvoice) {
+      const list = await stripe.invoices.list({ subscription: subscription.id, limit: 1 });
+      firstInvoice = list.data[0] ?? null;
+    }
+    if (!firstInvoice) {
+      throw new Error("Stripe did not create a first invoice for the subscription.");
+    }
+    const invoice = await basePrisma.sponsorInvoice.create({
+      data: {
+        workspaceId,
+        sponsorId: profile.id,
+        kind,
+        amountCents: def.priceCents,
+        stripeInvoiceId: firstInvoice.id,
+        stripeCustomerId: customerId,
+        stripeSubscriptionId: subscription.id,
+        status: firstInvoice.status ?? "open",
+        hostedInvoiceUrl: firstInvoice.hosted_invoice_url ?? null,
+      },
+    });
+    await attachPackageInvoice({
+      packageClientId: client.id,
       stripeCustomerId: customerId,
       stripeSubscriptionId: subscription.id,
-      status: firstInvoice.status ?? "open",
-      hostedInvoiceUrl: firstInvoice.hosted_invoice_url ?? null,
-    },
-  });
+      sponsorInvoiceId: invoice.id,
+    });
+    return invoice;
+  } catch (err) {
+    if (subscriptionId) {
+      await stripe.subscriptions.cancel(subscriptionId).catch(() => {});
+    }
+    await discardPendingPackageClient(client.id);
+    throw err;
+  }
 }
