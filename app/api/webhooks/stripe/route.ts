@@ -970,6 +970,9 @@ export async function POST(req: NextRequest) {
     if (bookHandled) return NextResponse.json({ received: true, couponBook: true });
     const sponsorInvoiceHandled = await handleSponsorWeekInvoiceEvent(event);
     if (sponsorInvoiceHandled) return NextResponse.json({ received: true, sponsorWeekInvoice: true });
+    const { handlePackageSubscriptionEvent } = await import("@/lib/package-fulfillment");
+    const packageHandled = await handlePackageSubscriptionEvent(event, stripe);
+    if (packageHandled) return NextResponse.json({ received: true, packageSubscription: true });
     // Not a partnership or book event: fall through to normal handling.
   }
 

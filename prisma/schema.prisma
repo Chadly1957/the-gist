@@ -82,6 +82,9 @@ model Workspace {
   miniPurchaseRows              MiniPurchase[]
   packageApplicationRows        PackageApplication[]
   placementEntryRows            PlacementEntry[]
+  packageClientRows             PackageClient[]
+  packageReportDraftRows        PackageReportDraft[]
+  packageLedgerEventRows        PackageLedgerEvent[]
 }
 
 model AdminUser {
@@ -1502,10 +1505,129 @@ model PlacementEntry {
   actionCode   String? // agreed redemption code for action tracking
   actionCount  Int       @default(0) // manually confirmed actions
   notes        String?
+  // Fulfillment automation (Dec 2026): entries proposed by the scheduler
+  // carry the package client and cycle month so credits, make-goods, and
+  // reports can be computed per client per calendar month. Proposed
+  // entries never render; only scheduled/delivered rows reach an issue.
+  packageClientId String?
+  cycleMonth      String? // YYYY-MM the placement counts against
+  source          String  @default("manual") // manual | auto_proposed | make_good
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   @@unique([id, workspaceId])
   @@index([workspaceId, date, format])
   @@index([workspaceId, businessName])
+  @@index([workspaceId, packageClientId, cycleMonth])
+}
+
+// Package entitlement ledger (fulfillment automation, Dec 2026). One row
+// per package client, created when Chad sends the package invoice and
+// driven by the Stripe subscription lifecycle from there: invoice.paid
+// grants Premium (and Starred for Presenting, consuming one of the five
+// pool spots), monthly featured/solo credits, an Offer Wall queue entry,
+// and the Presenting category hold. Past-due and cancelled clients keep
+// benefits through the paid period; after it, package-granted Premium /
+// Starred rows are cancelled and the hold releases. Standalone paid
+// Premium/Starred rows are linked but never revoked by the package.
+model PackageClient {
+  workspaceId  String    @default("decatur")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  packageKey   String // local_visibility | customer_action | presenting_partner
+  businessName String
+  contactName  String
+  email        String
+  category     String?
+  applicationId String?
+  sponsorId    String?
+  spotlightId  String?
+  // pending_payment (invoice sent, holds reserved) | active | past_due |
+  // cancelled (benefits through currentPeriodEnd) | ended | hold_expired
+  status       String    @default("pending_payment")
+  stripeCustomerId     String?
+  stripeSubscriptionId String? @unique
+  sponsorInvoiceId     String?
+  currentPeriodStart   DateTime?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean @default(false)
+  holdExpiresAt        DateTime?
+  // Entitlement grants. The ids point at the Premium/Starred rows that
+  // carry the benefit; grantedByPackage marks rows this package created
+  // (amount 0) versus standalone paid rows it merely linked.
+  premiumSubscriptionId String?
+  premiumGrantedByPackage Boolean @default(false)
+  starredSubscriptionId String?
+  starredGrantedByPackage Boolean @default(false)
+  entitlementNote String? // blocker or state note for Admin > Packages
+  // Welcome Offer Wall bonus queue: awaiting_offer | queued | approved |
+  // declined | expired. Suitability is Chad's call; approved offers are
+  // capped and expire with the package.
+  offerWallStatus String @default("awaiting_offer")
+  offerWallText   String?
+  // Creative intake (sponsor token form or admin entry).
+  intakeToken     String  @unique @default(cuid())
+  goal            String?
+  offer           String?
+  destinationUrl  String?
+  actionCode      String?
+  imageUrl        String?
+  variationAHeadline String?
+  variationABody     String?
+  variationBHeadline String?
+  variationBBody     String?
+  variationCHeadline String?
+  variationCBody     String?
+  variationDHeadline String?
+  variationDBody     String?
+  approvalStatus  String  @default("not_started") // not_started | submitted | changes_requested | approved | refresh_submitted
+  approvalRound   Int     @default(0)
+  refreshesUsed   Int     @default(0)
+  assetDeadline   String? // YYYY-MM-DD, 3 business days before first placement
+  // Presenting monthly review: not_included | not_booked | booked | completed
+  reviewStatus    String  @default("not_included")
+  reviewBookedFor String?
+  notes           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, status])
+  @@index([workspaceId, packageKey, status])
+  @@index([workspaceId, sponsorId])
+}
+
+// Monthly report drafts. Generated from the ledger, approved by Chad in
+// Admin > Packages, never auto-sent to the client.
+model PackageReportDraft {
+  workspaceId  String    @default("decatur")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  packageClientId String
+  businessName String
+  cycleMonth   String // YYYY-MM
+  body         String
+  status       String    @default("draft") // draft | approved
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+
+  @@unique([id, workspaceId])
+  @@unique([workspaceId, packageClientId, cycleMonth])
+  @@index([workspaceId, cycleMonth])
+}
+
+// Append-only fulfillment audit trail: grants, holds, proposals,
+// make-goods, credits, expiries. Admin > Packages shows the recent tail.
+model PackageLedgerEvent {
+  workspaceId  String    @default("decatur")
+  workspace    Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  id           String    @id @default(cuid())
+  packageClientId String?
+  businessName String
+  kind         String
+  detail       String
+  createdAt    DateTime  @default(now())
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, packageClientId, createdAt])
 }
