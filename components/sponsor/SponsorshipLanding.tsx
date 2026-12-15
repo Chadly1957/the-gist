@@ -1222,13 +1222,13 @@ export default function SponsorshipLanding({ audienceCounts = null, variant = "p
             <div className="space-y-3">
               {(isEffinghamSite
                 ? [
-                    ["Premium Directory Placement", "$20/mo", "Featured group at the top of the directory."],
-                    ["Starred Community Partners", "$40/mo", "In every issue. Five spots per city."],
-                    ["7-Issue Featured Campaign", "$99", "Seven straight daily Effingham issues."],
-                  ]
-                : PACKAGES.map((pkg) => [pkg.name, `$${pkg.priceCents / 100}/mo`, packageGoals[pkg.key]] as [string, string, string])
-              ).map(([name, price, desc]) => (
-                <Link key={name} href="/sponsor" className="flex items-center gap-4 bg-green-800 border border-green-700 rounded-2xl px-5 py-4 hover:border-green-400 transition-colors">
+                    ["Premium Directory Placement", "$20/mo", "Featured group at the top of the directory.", "/sponsor"],
+                    ["Starred Community Partners", "$40/mo", "In every issue. Five spots per city.", "/sponsor"],
+                    ["7-Issue Featured Campaign", "$99", "Seven straight daily Effingham issues.", "/sponsor"],
+                  ] as [string, string, string, string][]
+                : PACKAGES.map((pkg) => [pkg.name, `$${pkg.priceCents / 100}/mo`, packageGoals[pkg.key], `/sponsor/${pkg.slug}`] as [string, string, string, string])
+              ).map(([name, price, desc, href]) => (
+                <Link key={name} href={href || "/sponsor"} className="flex items-center gap-4 bg-green-800 border border-green-700 rounded-2xl px-5 py-4 hover:border-green-400 transition-colors">
                   <div className="flex-1 min-w-0">
                     <p className="text-white font-bold">{name}</p>
                     <p className="text-green-300 text-sm mt-0.5">{desc}</p>
@@ -1387,6 +1387,9 @@ export default function SponsorshipLanding({ audienceCounts = null, variant = "p
                   Apply for {pkg.name}
                 </button>
                 <p className="text-xs text-center mt-3" style={{ color: MUTED }}>Apply first. Pay after we confirm your dates.</p>
+                <Link href={`/sponsor/${pkg.slug}`} className="block text-center text-sm font-bold mt-3 hover:underline" style={{ color: PINE_DARK }}>
+                  See how {pkg.name} works
+                </Link>
               </div>
             ))}
           </div>

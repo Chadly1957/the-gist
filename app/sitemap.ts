@@ -1,6 +1,6 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/db";
-import { getWorkspaceUrl } from "@/lib/workspace";
+import { getWorkspace, getWorkspaceUrl } from "@/lib/workspace";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
 import { getPartnerDirectory } from "@/lib/partners-directory";
 import {
@@ -57,6 +57,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     });
   }
 
+  // Package landing pages are Decatur only, so they only enter the
+  // Decatur sitemap. The Effingham sitemap never lists them.
+  const workspace = await getWorkspace();
+  const packagePaths: Array<{ path: string; priority: number }> =
+    workspace.slug === "decatur"
+      ? [
+          { path: "/sponsor/local-visibility", priority: 0.7 },
+          { path: "/sponsor/customer-action", priority: 0.7 },
+          { path: "/sponsor/presenting-partner", priority: 0.7 },
+        ]
+      : [];
+
   const staticPaths: Array<{ path: string; priority: number }> = [
     { path: "/", priority: 1 },
     { path: "/articles", priority: 0.9 },
@@ -72,7 +84,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   return [
-    ...staticPaths.map((s) => ({
+    ...[...staticPaths, ...packagePaths].map((s) => ({
       url: `${base}${s.path}`,
       changeFrequency: "daily" as const,
       priority: s.priority,
