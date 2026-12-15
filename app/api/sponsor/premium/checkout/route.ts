@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { basePrisma } from "@/lib/db-base";
 import Stripe from "stripe";
 import { PREMIUM_LIVE_STATUSES, PREMIUM_PRICE_CENTS } from "@/lib/premium-directory";
+import { packageByKey } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
 
@@ -41,6 +42,23 @@ export async function POST(req: NextRequest) {
 
   const workspaceId = profile.workspaceId;
   const businessName = profile.businessName;
+
+  // Double-charge guard: every package includes Premium Directory, so a
+  // live package client never buys it standalone.
+  const packageClient = await basePrisma.packageClient.findFirst({
+    where: {
+      workspaceId,
+      status: { in: ["pending_payment", "active", "past_due", "cancelled"] },
+      OR: [{ sponsorId: profile.id }, { sponsorId: null, email: profile.email.toLowerCase() }],
+    },
+  });
+  if (packageClient) {
+    const name = packageByKey(packageClient.packageKey)?.name || "your package";
+    return NextResponse.json(
+      { error: `Premium Directory is already included in ${name}. Nothing extra to buy.` },
+      { status: 409 }
+    );
+  }
 
   // Existing-live check + pending-row creation inside one transaction.
   // The partial unique index in the migration is the backstop for one

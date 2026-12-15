@@ -10,6 +10,7 @@ import SponsorPreview from "@/components/SponsorPreview";
 import UrlInput from "@/components/UrlInput";
 import WeekBookingFlow, { WeekTier, WeekBookingPrefill } from "@/components/sponsor/WeekBookingFlow";
 import BoardBoostPrompt from "@/components/BoardBoostPrompt";
+import PortalPackage, { PortalPackageState } from "@/components/sponsor/PortalPackage";
 import SiteHeader from "@/components/SiteHeader";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
 import { DIRECTORY_BADGES } from "@/lib/directory-profile";
@@ -205,7 +206,7 @@ function ctr(clicks: number, impressions: number): string {
 
 const BOOK_TIER_META: Record<WeekTier, { label: string; price: string; blurb: string }> = {
   presenting: { label: "Presenting Sponsor", price: "$150/week", blurb: "Top of the email · 1 slot per week" },
-  standard: { label: "7-Issue Featured Campaign", price: "7 issues · Monday to Sunday", blurb: "Featured placement in every issue · one featured ad per issue · price by city at checkout" },
+  standard: { label: "7-Issue Featured Campaign", price: "7 consecutive daily issues, you pick the start day", blurb: "Featured placement in every issue · one featured ad per issue · price by city at checkout" },
 };
 
 function PortalContent() {
@@ -215,6 +216,7 @@ function PortalContent() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [analytics, setAnalytics] = useState<Analytics | null>(null);
   const [weekBookings, setWeekBookings] = useState<WeekBooking[]>([]);
+  const [packageState, setPackageState] = useState<PortalPackageState | null>(null);
 
   // Premium Directory Placement ($20/mo, unlimited spots)
   const [premiumSubs, setPremiumSubs] = useState<PremiumSubscription[]>([]);
@@ -390,6 +392,7 @@ function PortalContent() {
           setStarredSubs(data.starredSubscriptions ?? []);
           setStarredAvail(data.starredAvailability ?? null);
           setPremiumSubs(data.premiumSubscriptions ?? []);
+          setPackageState(data.packageState ?? null);
         }
       })
       .catch(() => {});
@@ -475,14 +478,26 @@ function PortalContent() {
     const canStar = target.status === "approved" || target.status === "active";
     const canGoPremium = target.status === "approved" || target.status === "active";
     const soldOut = starredAvail !== null && starredAvail.spotsLeft === 0;
+    // Package inclusion (Dec 2026 audit): Premium is in every package,
+    // Starred in Presenting. Included benefits show as included, never
+    // as another buy button. Checkout routes enforce the same guard.
+    const livePackage = packageState?.clients.find((c) =>
+      ["pending_payment", "active", "past_due", "cancelled"].includes(c.status)
+    );
+    const premiumIncluded = !!livePackage;
+    const starredIncluded = !!livePackage?.starredIncluded;
     return (
       <>
     {/* Starred Community Partners: pin this listing at the top of the
         Community Partners block in every issue ($40/mo). */}
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
-          <p className="text-sm font-semibold text-amber-900">Starred Community Partners — $40/month</p>
-          <p className="text-xs text-amber-800 mt-0.5">Pinned at the top of the Community Partners block in every daily issue, instead of rotating once or twice a week.</p>
-          {st ? (
+          <p className="text-sm font-semibold text-amber-900">Starred Community Partners{starredIncluded ? " — included in your package" : " — $40/month"}</p>
+          <p className="text-xs text-amber-800 mt-0.5">Pinned at the top of the Community Partners block in every daily issue, instead of the free rotating pool where appearances are not guaranteed.</p>
+          {starredIncluded ? (
+            <p className="text-xs font-medium text-amber-900 mt-2">
+              Included with {livePackage?.packageName}. Managed with your package, nothing extra to buy or cancel.
+            </p>
+          ) : st ? (
             <p className="text-xs font-medium text-amber-900 mt-2">
               {st.status === "past_due"
                 ? "Starred — payment past due. Update payment via your Stripe invoice email; your spot keeps showing while Stripe retries."
@@ -504,15 +519,19 @@ function PortalContent() {
               )}
             </>
           )}
-          {st && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
+          {st && !starredIncluded && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
           {starredError && <p className="text-xs text-red-600 mt-2">{starredError}</p>}
         </div>
     {/* Premium Directory Placement: pin this listing at the top of
         the Partners directory (/partners) for $20/mo. */}
         <div className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 mb-4">
-          <p className="text-sm font-semibold text-amber-900">Premium Directory Placement — $20/month</p>
+          <p className="text-sm font-semibold text-amber-900">Premium Directory Placement{premiumIncluded ? " — included in your package" : " — $20/month"}</p>
           <p className="text-xs text-amber-800 mt-0.5">Pinned at the top of the Partners directory so neighbors find you first, instead of listed alphabetically in your category.</p>
-          {pm ? (
+          {premiumIncluded ? (
+            <p className="text-xs font-medium text-amber-900 mt-2">
+              Included with {livePackage?.packageName}. Managed with your package, nothing extra to buy or cancel.
+            </p>
+          ) : pm ? (
             <p className="text-xs font-medium text-amber-900 mt-2">
               {pm.status === "past_due"
                 ? "Premium — payment past due. Update payment via your Stripe invoice email; your spot keeps showing while Stripe retries."
@@ -527,7 +546,7 @@ function PortalContent() {
               {premiumBusy ? "Starting checkout…" : "Make premium — $20/mo"}
             </button>
           )}
-          {pm && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
+          {pm && !premiumIncluded && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
           {premiumError && <p className="text-xs text-red-600 mt-2">{premiumError}</p>}
         </div>
       </>
@@ -547,6 +566,7 @@ function PortalContent() {
           setStarredSubs(data.starredSubscriptions ?? []);
           setStarredAvail(data.starredAvailability ?? null);
           setPremiumSubs(data.premiumSubscriptions ?? []);
+          setPackageState(data.packageState ?? null);
           setSForm((f) => ({ ...f, businessName: data.profile.businessName }));
         }
       })
@@ -974,8 +994,13 @@ function PortalContent() {
               </div>
             )}
 
+            {/* Monthly packages: status, assigned ads, apply (Dec 2026) */}
+            {packageState && (
+              <PortalPackage state={packageState} token={token} onRefresh={refreshPortalData} />
+            )}
+
             {/* Quick actions */}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <button
                 onClick={openListingEditor}
                 className="flex items-center gap-3 p-4 bg-white rounded-xl border border-gray-200 hover:border-green-400 hover:shadow-sm transition-all text-left"
@@ -1001,7 +1026,7 @@ function PortalContent() {
                 </div>
                 <div>
                   <p className="text-sm font-semibold text-gray-800">Book a Campaign</p>
-                  <p className="text-xs text-gray-400">7-Issue Featured Campaign · 7 days, Mon to Sun</p>
+                  <p className="text-xs text-gray-400">7-Issue Featured Campaign · 7 consecutive issues</p>
                 </div>
               </button>
               <button
@@ -1093,7 +1118,7 @@ function PortalContent() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                             <p className="text-sm font-semibold text-gray-800">{w.weekLabel}</p>
-                            <span className="text-xs text-gray-400">{w.tier === "presenting" ? "Presenting Sponsor" : "7-Issue Featured Campaign"}</span>
+                            <span className="text-xs text-gray-400">{w.tier === "presenting" ? "Presenting Sponsor (legacy week)" : "7-Issue Featured Campaign"}</span>
                           </div>
                           <p className="text-xs text-gray-400" title={w.aboutText}>{truncateWords(w.aboutText, 90)}</p>
                         </div>
@@ -1126,7 +1151,7 @@ function PortalContent() {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 mb-0.5 flex-wrap">
                               <p className="text-sm font-semibold text-gray-800">{w.weekLabel}</p>
-                              <span className="text-xs text-gray-400">{w.tier === "presenting" ? "Presenting Sponsor" : "7-Issue Featured Campaign"}</span>
+                              <span className="text-xs text-gray-400">{w.tier === "presenting" ? "Presenting Sponsor (legacy week)" : "7-Issue Featured Campaign"}</span>
                             </div>
                             {(s.sends > 0 || s.clicks > 0) ? (
                               <p className="text-xs text-green-700 font-medium">
@@ -1275,7 +1300,7 @@ function PortalContent() {
         {view === "spotlight" && (
           <div>
             <h1 className="text-2xl font-bold text-gray-900 mb-1">{editingSpotlight ? "Edit Listing" : "Community Partners"}</h1>
-            <p className="text-sm text-gray-500 mb-6">{editingSpotlight ? "Update your listing details below." : "Free rotating placement in every newsletter. Your logo also feeds the homepage marquee — upload a good one."}</p>
+            <p className="text-sm text-gray-500 mb-6">{editingSpotlight ? "Update your listing details below." : "Free listing in the rotating Community Partner pool; appearances are not guaranteed. Guaranteed dates come with a package or campaign. Your logo also feeds the homepage marquee, upload a good one."}</p>
 
             {renderUpgradeBoxes(editingSpotlight ?? profile.spotlights.find((x) => ["pending", "approved", "active"].includes(x.status)))}
 
@@ -1485,7 +1510,7 @@ function PortalContent() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900 mb-1">Edit Your Ad</h1>
             <p className="text-sm text-gray-500 mb-6">
-              {editingWeek.tier === "presenting" ? "Presenting Sponsor" : "7-Issue Featured Campaign"} · {editingWeek.weekLabel}
+              {editingWeek.tier === "presenting" ? "Presenting Sponsor (legacy week)" : "7-Issue Featured Campaign"} · {editingWeek.weekLabel}
               {editingWeek.chadWritesCopy && !editingWeek.finalAdCopy && (
                 <span className="block mt-1 text-xs text-amber-700">Chad is writing your ad copy — you can update the logo, description, and website below.</span>
               )}
@@ -1565,7 +1590,7 @@ function PortalContent() {
             {billingLoading && <p className="text-sm text-gray-500 py-8 text-center">Loading payments…</p>}
             {billingError && <p className="text-sm text-red-600 py-4">{billingError}</p>}
             {!billingLoading && !billingError && payments && payments.length === 0 && (
-              <p className="text-sm text-gray-500 py-8 text-center">No payments yet. Book a week to get started.</p>
+              <p className="text-sm text-gray-500 py-8 text-center">No payments yet. Package invoices and campaign receipts will show here.</p>
             )}
             {!billingLoading && !billingError && payments && payments.length > 0 && (
               <div className="bg-white rounded-xl border border-gray-200 divide-y divide-gray-100">

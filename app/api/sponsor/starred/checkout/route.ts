@@ -8,6 +8,7 @@ import {
   STARRED_MAX_SPOTS,
   STARRED_PRICE_CENTS,
 } from "@/lib/starred-board";
+import { packageByKey } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
 
@@ -44,6 +45,24 @@ export async function POST(req: NextRequest) {
 
   const workspaceId = profile.workspaceId;
   const businessName = profile.businessName;
+
+  // Double-charge guard: Presenting Partner includes Starred in every
+  // issue, so a live Presenting client never buys it standalone.
+  const packageClient = await basePrisma.packageClient.findFirst({
+    where: {
+      workspaceId,
+      packageKey: "presenting_partner",
+      status: { in: ["pending_payment", "active", "past_due", "cancelled"] },
+      OR: [{ sponsorId: profile.id }, { sponsorId: null, email: profile.email.toLowerCase() }],
+    },
+  });
+  if (packageClient) {
+    const name = packageByKey(packageClient.packageKey)?.name || "Presenting Partner";
+    return NextResponse.json(
+      { error: `Starred is already included in ${name}. Nothing extra to buy.` },
+      { status: 409 }
+    );
+  }
 
   // Cap check + pending-row creation inside one transaction holding a row
   // lock on the workspace (mirrors withWeekLock in lib/sponsor-weeks.ts):

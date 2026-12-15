@@ -693,6 +693,58 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ ok: true, report });
     }
 
+    if (action === "review_placement_edit") {
+      // Client-proposed ad edit from the portal: approve copies pending
+      // fields over the live ad; reject discards them. The live ad never
+      // changes without this step.
+      const entryId = str(body.entryId, 80);
+      const decision = str(body.decision, 20);
+      if (!entryId || !["approve", "reject"].includes(decision)) {
+        return NextResponse.json({ error: "Entry and decision are required." }, { status: 400 });
+      }
+      const entry = await prisma.placementEntry.findFirst({ where: { id: entryId } });
+      if (!entry) return NextResponse.json({ error: "Placement not found." }, { status: 404 });
+      if (entry.editStatus !== "pending" || !entry.pendingBody) {
+        return NextResponse.json({ error: "No pending client edit on this placement." }, { status: 400 });
+      }
+      const updated = await prisma.placementEntry.update({
+        where: { id: entry.id },
+        data:
+          decision === "approve"
+            ? {
+                headline: entry.pendingHeadline,
+                body: entry.pendingBody,
+                ctaLabel: entry.pendingCtaLabel,
+                ctaUrl: entry.pendingCtaUrl,
+                imageUrl: entry.pendingImageUrl,
+                pendingHeadline: null,
+                pendingBody: null,
+                pendingCtaLabel: null,
+                pendingCtaUrl: null,
+                pendingImageUrl: null,
+                editStatus: "approved",
+              }
+            : {
+                pendingHeadline: null,
+                pendingBody: null,
+                pendingCtaLabel: null,
+                pendingCtaUrl: null,
+                pendingImageUrl: null,
+                editStatus: "rejected",
+              },
+      });
+      if (entry.packageClientId) {
+        await logPackageEvent(
+          workspace.id,
+          entry.packageClientId,
+          entry.businessName,
+          decision === "approve" ? "placement_edit_approved" : "placement_edit_rejected",
+          `Chad ${decision === "approve" ? "approved" : "rejected"} the client's proposed edit to their ${entry.format} placement on ${entry.date}.`
+        ).catch(() => {});
+      }
+      return NextResponse.json({ ok: true, entry: updated });
+    }
+
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   } catch (err) {
     if (err instanceof PackageFulfillmentError) {

@@ -383,9 +383,8 @@ function AdminSponsorsContent() {
   }
 
   async function copyUpgradeUrl(p: Profile) {
-    // Land the sponsor on the upgrade boxes, not the overview. The admin
-    // API portalUrl already carries &view=spotlight; only append when it
-    // is missing so the param never doubles up.
+    // Explicit upgrade intent: land on the listing/upgrade view. Generic
+    // portal links land on the overview dashboard instead.
     const url = p.portalUrl.includes("view=spotlight") ? p.portalUrl : `${p.portalUrl}&view=spotlight`;
     try {
       await navigator.clipboard.writeText(url);
@@ -1452,7 +1451,7 @@ function AdminSponsorsContent() {
                               Delete
                             </button>
                           </div>
-                          <WorkspaceAnchor href={`/sponsor/portal?token=${s.sponsor.magicToken}&view=spotlight`} target="_blank" rel="noopener noreferrer"
+                          <WorkspaceAnchor href={`/sponsor/portal?token=${s.sponsor.magicToken}`} target="_blank" rel="noopener noreferrer"
                             className="text-xs text-green-700 underline">
                             Open sponsor portal ↗
                           </WorkspaceAnchor>

@@ -4,6 +4,7 @@ import Stripe from "stripe";
 import { formatWeekRange, WEEK_TIERS, isValidTier } from "@/lib/sponsor-weeks";
 import { STARRED_PRICE_CENTS, STARRED_SHOWING_STATUSES } from "@/lib/starred-board";
 import { PREMIUM_PRICE_CENTS, PREMIUM_SHOWING_STATUSES } from "@/lib/premium-directory";
+import { packageByKey } from "@/lib/packages";
 
 export const dynamic = "force-dynamic";
 
@@ -60,6 +61,7 @@ export async function GET(req: NextRequest) {
     orderBy: { startedAt: "desc" },
   });
   for (const s of starredSubs) {
+    if ((s.monthlyAmountCents ?? STARRED_PRICE_CENTS) === 0) continue; // package-granted, not a payment
     let receiptUrl: string | null = null;
     let lastPaidAt: Date = s.startedAt ?? s.createdAt;
     if (stripe && s.stripeSubscriptionId) {
@@ -116,6 +118,7 @@ export async function GET(req: NextRequest) {
     orderBy: { startedAt: "desc" },
   });
   for (const s of premiumSubs) {
+    if ((s.monthlyAmountCents ?? PREMIUM_PRICE_CENTS) === 0) continue; // package-granted, not a payment
     let receiptUrl: string | null = null;
     let lastPaidAt: Date = s.startedAt ?? s.createdAt;
     if (stripe && s.stripeSubscriptionId) {
@@ -159,6 +162,32 @@ export async function GET(req: NextRequest) {
       tierLabel: renews ? `Monthly · renews ${renews}` : "Monthly subscription",
       amountCents: s.monthlyAmountCents ?? PREMIUM_PRICE_CENTS,
       receiptUrl,
+    });
+  }
+
+  // Package invoices: the actual $59/$149/$299 monthly invoice, open or
+  // paid, with the Stripe hosted page to pay or view it. A pending
+  // package client finds their invoice here instead of hunting email.
+  const packageInvoices = await prisma.sponsorInvoice.findMany({
+    where: { sponsorId: profile.id, kind: { startsWith: "package_" } },
+    orderBy: { createdAt: "desc" },
+    take: 24,
+  });
+  for (const inv of packageInvoices) {
+    const key = inv.kind.replace(/^package_/, "");
+    const name = packageByKey(key)?.name || "Package";
+    payments.push({
+      id: `invoice-${inv.id}`,
+      paidAt: (inv.paidAt ?? inv.createdAt).toISOString(),
+      weekLabel: `${name} package`,
+      tierLabel:
+        inv.status === "paid"
+          ? "Monthly package · paid"
+          : inv.status === "open"
+            ? "Monthly package · invoice open"
+            : `Monthly package · ${inv.status}`,
+      amountCents: inv.amountCents,
+      receiptUrl: inv.hostedInvoiceUrl,
     });
   }
 
