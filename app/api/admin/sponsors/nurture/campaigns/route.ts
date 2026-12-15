@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { getWorkspace } from "@/lib/workspace";
 import {
   isNurtureAudience,
-  nurtureAudienceCounts,
+  nurtureAudienceSummary,
   parseBlocks,
 } from "@/lib/sponsor-nurture";
 
@@ -43,9 +43,9 @@ export async function GET() {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const workspace = await getWorkspace();
-  const [campaigns, counts] = await Promise.all([
+  const [campaigns, summary] = await Promise.all([
     prisma.sponsorEmailCampaign.findMany({ orderBy: { updatedAt: "desc" } }),
-    nurtureAudienceCounts(workspace.id),
+    nurtureAudienceSummary(workspace.id),
   ]);
   // Per-campaign open/click stats from the per-recipient tracking rows.
   // Audiences are small (dozens of businesses), so plain aggregation in
@@ -82,7 +82,9 @@ export async function GET() {
   }
   return NextResponse.json({
     campaigns: campaigns.map((c) => shape(c, statsByCampaign.get(c.id) ?? null)),
-    counts,
+    counts: summary.counts,
+    excluded: summary.excluded,
+    excludedCounts: summary.excludedCounts,
   });
 }
 

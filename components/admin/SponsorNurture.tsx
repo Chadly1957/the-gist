@@ -41,6 +41,13 @@ interface CampaignItem {
   } | null;
 }
 
+interface ExcludedItem {
+  businessName: string;
+  contactName: string;
+  matchedLabel: string;
+  audiences: NurtureAudience[];
+}
+
 interface Draft {
   kind: "template" | "campaign";
   id: string | null;
@@ -65,6 +72,7 @@ export default function SponsorNurture() {
   const [templates, setTemplates] = useState<TemplateItem[]>([]);
   const [campaigns, setCampaigns] = useState<CampaignItem[]>([]);
   const [counts, setCounts] = useState<Record<NurtureAudience, number>>({ free: 0, all: 0, past: 0 });
+  const [excluded, setExcluded] = useState<ExcludedItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [busy, setBusy] = useState("");
@@ -84,6 +92,7 @@ export default function SponsorNurture() {
       if (cRes.ok) {
         setCampaigns(c.campaigns || []);
         if (c.counts) setCounts(c.counts);
+        if (Array.isArray(c.excluded)) setExcluded(c.excluded);
       }
     } catch {
       setError("Could not load nurture emails.");
@@ -193,7 +202,9 @@ export default function SponsorNurture() {
   async function sendCampaign() {
     if (!draft || draft.kind !== "campaign") return;
     const count = counts[draft.audience];
-    if (!window.confirm(`Send "${draft.name}" to ${count} businesses (${NURTURE_AUDIENCE_LABELS[draft.audience]})?`)) return;
+    const heldOut = excluded.filter((e) => e.audiences.includes(draft.audience));
+    const heldOutNote = heldOut.length > 0 ? ` ${heldOut.length} do-not-pitch ${heldOut.length === 1 ? "business is" : "businesses are"} already left out of that count.` : "";
+    if (!window.confirm(`Send "${draft.name}" to ${count} businesses (${NURTURE_AUDIENCE_LABELS[draft.audience]})?${heldOutNote}`)) return;
     const id = draft.id ?? (await saveDraft());
     if (!id) return;
     setBusy("send");
@@ -218,6 +229,7 @@ export default function SponsorNurture() {
         draft={draft}
         setDraft={setDraft}
         counts={counts}
+        excluded={excluded}
         busy={busy}
         notice={notice}
         error={error}
@@ -239,8 +251,31 @@ export default function SponsorNurture() {
           Bulk email to the businesses in this city, built from reusable templates. The default audience is your free
           businesses: listed in the directory, never paid. Right now that is{" "}
           <strong className="text-gray-700">{counts.free} businesses</strong> here ({counts.all} total profiles,{" "}
-          {counts.past} past advertisers). Anyone who unsubscribes is excluded automatically.
+          {counts.past} past advertisers). Anyone who unsubscribes is excluded automatically, and so is everyone on
+          the do-not-pitch list, in every audience.
         </p>
+        {excluded.length > 0 && (
+          <div className="mt-3 max-w-2xl rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <p className="text-sm font-semibold text-amber-900">
+              Do-not-pitch exclusion is on: {excluded.length}{" "}
+              {excluded.length === 1 ? "business" : "businesses"} in this city{" "}
+              {excluded.length === 1 ? "is" : "are"} always left out of nurture sends.
+            </p>
+            <ul className="mt-1 text-sm text-amber-800">
+              {excluded.map((e, i) => (
+                <li key={`${e.businessName}-${i}`}>
+                  {e.businessName}
+                  {e.contactName && e.contactName !== e.businessName ? ` (${e.contactName})` : ""}
+                  {e.matchedLabel !== e.businessName ? `, matched as ${e.matchedLabel}` : ""}
+                </li>
+              ))}
+            </ul>
+            <p className="mt-1 text-xs text-amber-700">
+              The audience counts on this screen already leave them out, and the send itself resolves recipients the
+              same way, so they cannot receive a nurture email.
+            </p>
+          </div>
+        )}
       </div>
 
       {notice && <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded-xl px-4 py-3">{notice}</p>}
@@ -334,6 +369,7 @@ function NurtureEditor(props: {
   draft: Draft;
   setDraft: (d: Draft) => void;
   counts: Record<NurtureAudience, number>;
+  excluded: ExcludedItem[];
   busy: string;
   notice: string;
   error: string;
@@ -344,7 +380,7 @@ function NurtureEditor(props: {
   onTestSend: () => Promise<void>;
   onSend: () => Promise<void>;
 }) {
-  const { draft, setDraft, counts, busy, notice, error } = props;
+  const { draft, setDraft, counts, excluded, busy, notice, error } = props;
   const readOnly = draft.kind === "campaign" && draft.status === "sent";
   const fileRef = useRef<HTMLInputElement>(null);
   const uploadTarget = useRef<number>(-1);
@@ -438,6 +474,16 @@ function NurtureEditor(props: {
                     </option>
                   ))}
                 </select>
+                {(() => {
+                  const heldOut = excluded.filter((e) => e.audiences.includes(draft.audience));
+                  return heldOut.length > 0 ? (
+                    <p className="mt-1 text-xs text-amber-700">
+                      Count already leaves out {heldOut.length} do-not-pitch{" "}
+                      {heldOut.length === 1 ? "business" : "businesses"}:{" "}
+                      {heldOut.map((e) => e.businessName).join(", ")}.
+                    </p>
+                  ) : null;
+                })()}
               </div>
             )}
           </div>
