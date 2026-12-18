@@ -197,6 +197,7 @@ model NewsletterSend {
   workspace              Workspace                 @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   id                     String                    @id @default(cuid())
   subject                String
+  preheader              String?
   htmlBody               String
   htmlSnapshot           String?
   dealsCopy              Json?

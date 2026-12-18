@@ -14,6 +14,7 @@ import { fetchWeatherSnapshot, WeatherSnapshot } from "@/lib/weather";
 import { getEmailClient } from "@/lib/email";
 import { signTrackingUrl } from "@/lib/tracking";
 import { blurbToHtml } from "@/lib/url";
+import { normalizePreheader } from "@/lib/preheader";
 import { loadIssuePlacements, insertPlacementBlocks, markPlacementsDelivered } from "@/lib/package-placements";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -32,7 +33,8 @@ export async function POST(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { subject, templateId, articleIds, blurb, newsletterDate } = await req.json();
+  const { subject, preheader: rawPreheader, templateId, articleIds, blurb, newsletterDate } = await req.json();
+  const preheader = normalizePreheader(rawPreheader);
 
   if (!subject || !templateId) {
     return NextResponse.json(
@@ -343,7 +345,8 @@ export async function POST(req: NextRequest) {
     weatherData,
     theme,
     productSpotlights,
-    guideSpotlights
+    guideSpotlights,
+    preheader
   )
     .replace(
       /\{\{UNSUBSCRIBE_URL\}\}/g,
@@ -391,7 +394,8 @@ export async function POST(req: NextRequest) {
       weatherData,
       theme,
       productSpotlights,
-      guideSpotlights
+      guideSpotlights,
+      preheader
     )
       .replace(/\{\{UNSUBSCRIBE_URL\}\}/g, `${appUrl}/unsubscribe`)
       .replace(/\{\{PROFILE_URL\}\}/g, `${appUrl}/profile`)
@@ -412,6 +416,7 @@ export async function POST(req: NextRequest) {
   const newsletterSend = await prisma.newsletterSend.create({
     data: {
       subject,
+      preheader: preheader || null,
       htmlBody,
       htmlSnapshot,
       recipientCount: willSend ? activeSubscribers.length : 0,

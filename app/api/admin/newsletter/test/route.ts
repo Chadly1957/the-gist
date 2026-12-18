@@ -11,13 +11,15 @@ import { resolveGuideSpotlightItems } from "@/lib/minis";
 import { getActiveBoardPosts } from "@/lib/board";
 import { fetchWeatherSnapshot, WeatherSnapshot } from "@/lib/weather";
 import { blurbToHtml } from "@/lib/url";
+import { normalizePreheader } from "@/lib/preheader";
 import { loadIssuePlacements, insertPlacementBlocks } from "@/lib/package-placements";
 
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { testEmail, subject, templateId, articleIds, blurb, newsletterDate } = await req.json();
+  const { testEmail, subject, preheader: rawPreheader, templateId, articleIds, blurb, newsletterDate } = await req.json();
+  const preheader = normalizePreheader(rawPreheader);
 
   if (!testEmail) return NextResponse.json({ error: "Test email address is required." }, { status: 400 });
   if (!subject || !templateId) {
@@ -194,7 +196,8 @@ export async function POST(req: NextRequest) {
       weatherData,
       theme,
       productSpotlights,
-      guideSpotlights
+      guideSpotlights,
+      preheader
     )
       .replace(/\{\{UNSUBSCRIBE_URL\}\}/g, `${appUrl}/unsubscribe`)
       .replace(/\{\{PROFILE_URL\}\}/g, `${appUrl}/profile?r=preview`)
