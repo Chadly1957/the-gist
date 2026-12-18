@@ -1,5 +1,7 @@
 // Converts template block JSON into a full HTML email string
 
+import { preheaderHtml } from "./preheader";
+
 export interface Block {
   id: string;
   type: "header" | "text" | "image" | "articles" | "divider" | "footer" | "button" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword" | "featured_ad" | "compact_reminder";
@@ -1025,7 +1027,8 @@ export function renderTemplate(
   weatherData?: WeatherSnapshot,
   theme: ThemeColors = DEFAULT_THEME,
   productSpotlights?: Map<string, ProductSpotlightItem>,
-  guideSpotlights?: Map<string, GuideSpotlightItem>
+  guideSpotlights?: Map<string, GuideSpotlightItem>,
+  preheader?: string
 ): string {
   const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], boardItems = [], featuredAd = null, compactReminder = null } = sponsors;
 
@@ -1129,6 +1132,7 @@ export function renderTemplate(
   <style>${themedStyles}</style>
 </head>
 <body>
+  ${preheaderHtml(preheader)}
   <div class="wrapper">
     ${bodyContent}
   </div>

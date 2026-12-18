@@ -42,6 +42,9 @@ export default function ComposePage() {
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [subject, setSubject] = useState(defaultSubject(workspace.name));
+  const [preheader, setPreheader] = useState("");
+  const [preheaderAiLoading, setPreheaderAiLoading] = useState(false);
+  const [preheaderAiError, setPreheaderAiError] = useState("");
   const [blurb, setBlurb] = useState("");
   const [newsletterDate, setNewsletterDate] = useState(todayStr());
   const savedDraftRef = useRef<{ selectedTemplateId?: string; selectedArticleIds?: string[] } | null>(null);
@@ -79,6 +82,7 @@ export default function ComposePage() {
         return;
       }
       if (saved.subject) setSubject(saved.subject);
+      if (saved.preheader !== undefined) setPreheader(saved.preheader);
       if (saved.blurb !== undefined) setBlurb(saved.blurb);
       if (saved.newsletterDate) setNewsletterDate(saved.newsletterDate);
       savedDraftRef.current = {
@@ -94,13 +98,14 @@ export default function ComposePage() {
     const draft = {
       date: todayStr(),
       subject,
+      preheader,
       blurb,
       newsletterDate,
       selectedTemplateId,
       selectedArticleIds: articles.filter((a) => a.selected).map((a) => a.id),
     };
     workspaceStorage.setItem(DRAFT_KEY, JSON.stringify(draft));
-  }, [subject, blurb, newsletterDate, selectedTemplateId, articles]);
+  }, [subject, preheader, blurb, newsletterDate, selectedTemplateId, articles]);
 
   useEffect(() => {
     const saved = workspaceStorage.getItem("gist_keyword_filters");
@@ -305,6 +310,8 @@ export default function ComposePage() {
     workspaceStorage.removeItem(DRAFT_KEY);
     savedDraftRef.current = null;
     setSubject(defaultSubject(workspace.name));
+    setPreheader("");
+    setPreheaderAiError("");
     setBlurb("");
     setNewsletterDate(todayStr());
     const def = templates.find((t) => t.isDefault);
@@ -351,12 +358,44 @@ export default function ComposePage() {
         undefined,
         undefined,
         sampleWeatherSnapshot(),
-        { primary: workspace.primaryColor, secondary: workspace.secondaryColor }
+        { primary: workspace.primaryColor, secondary: workspace.secondaryColor },
+        undefined,
+        undefined,
+        preheader
       ),
       // Preview shows the non-buyer pitch; the buyer variant is per-recipient at send time.
       getDealsBlockCopy(blocks),
       "{{APP_URL}}/deals?source=newsletter"
     );
+  }
+
+  async function handleAiPreheader() {
+    if (selectedArticles.length === 0) {
+      setPreheaderAiError("Select at least one article first, then I can draft a preheader from it.");
+      return;
+    }
+    if (preheader.trim() && !confirm("Replace your current preheader with an AI draft? You can edit it after.")) {
+      return;
+    }
+    setPreheaderAiLoading(true);
+    setPreheaderAiError("");
+    try {
+      const res = await workspaceFetch("/api/admin/newsletter/preheader", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ articleIds: selectedArticles.map((a) => a.id) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.preheader) {
+        setPreheaderAiError(data.error || "The AI draft failed. Write the preheader by hand for now.");
+        return;
+      }
+      setPreheader(data.preheader);
+    } catch {
+      setPreheaderAiError("Network error. Write the preheader by hand for now.");
+    } finally {
+      setPreheaderAiLoading(false);
+    }
   }
 
   async function handleSend() {
@@ -374,6 +413,7 @@ export default function ComposePage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           subject,
+          preheader,
           templateId: selectedTemplateId,
           articleIds: selectedArticles.map((a) => a.id),
           blurb,
@@ -409,6 +449,7 @@ export default function ComposePage() {
         body: JSON.stringify({
           testEmail,
           subject,
+          preheader,
           templateId: selectedTemplateId,
           articleIds: selectedArticles.map((a) => a.id),
           blurb,
@@ -863,6 +904,35 @@ export default function ComposePage() {
                   onChange={(e) => setSubject(e.target.value)}
                   className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 />
+              </div>
+
+              {/* Preheader */}
+              <div>
+                <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">
+                  Preheader
+                </label>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={preheader}
+                    onChange={(e) => setPreheader(e.target.value)}
+                    placeholder="The preview line readers see next to the subject in their inbox"
+                    className="flex-1 min-w-0 px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAiPreheader}
+                    disabled={preheaderAiLoading}
+                    title="Draft a preheader from the selected articles"
+                    className="shrink-0 px-3 py-2.5 rounded-lg text-sm font-semibold border border-green-200 text-green-700 hover:bg-green-50 transition-colors disabled:opacity-50"
+                  >
+                    {preheaderAiLoading ? "Drafting…" : "✨ AI summary"}
+                  </button>
+                </div>
+                <p className={`text-xs mt-1 ${preheader.length > 100 ? "text-amber-600" : "text-gray-400"}`}>
+                  {preheader.length} characters · aim for 40 to 100. Leave blank and the preview falls back to the first lines of the email, like before.
+                </p>
+                {preheaderAiError && <p className="text-xs text-red-500 mt-1">{preheaderAiError}</p>}
               </div>
 
               {/* Template */}
