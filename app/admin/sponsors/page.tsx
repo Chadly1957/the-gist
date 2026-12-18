@@ -27,8 +27,8 @@ interface Spotlight {
   lastShownAt: string | null;
   createdAt: string;
   sponsor: { businessName: string; contactName: string; email: string; magicToken: string };
-  starred: { id: string; status: string; startedAt: string | null; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean } | null;
-  premium: { id: string; status: string; startedAt: string | null; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean } | null;
+  starred: { id: string; status: string; startedAt: string | null; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean; source?: string } | null;
+  premium: { id: string; status: string; startedAt: string | null; currentPeriodEnd: string | null; cancelAtPeriodEnd: boolean; source?: string } | null;
 }
 
 interface Booking {
@@ -879,6 +879,22 @@ function AdminSponsorsContent() {
     load();
   }
 
+  // Free-grant toggles: on creates a $0 granted row, off cancels it.
+  // No dates, no expiry. Paid/package rows never reach this handler;
+  // their buttons are disabled with the reason in the label.
+  async function toggleFreeGrant(spotlightId: string, kind: "starred" | "premium", on: boolean, businessName: string) {
+    const label = kind === "starred" ? "Starred" : "Premium Directory";
+    if (!confirm(`Turn free ${label} ${on ? "ON" : "OFF"} for ${businessName}?`)) return;
+    const res = await workspaceFetch(`/api/admin/sponsors/free-grants`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ spotlightId, kind, on }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) alert(data.error || `Could not turn free ${label} ${on ? "on" : "off"}.`);
+    load();
+  }
+
   // Send invoice modal: opened from a Spotlights row (monthly items
   // attach to that listing) or a Profiles row (the sponsor's first
   // listing is used for monthly items).
@@ -1318,12 +1334,12 @@ function AdminSponsorsContent() {
                         <StatusBadge status={s.status} />
                         {s.starred && (
                           <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800" title={s.starred.cancelAtPeriodEnd ? `Cancelling — runs to ${s.starred.currentPeriodEnd ? new Date(s.starred.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "end of paid month"}` : `Renews ${s.starred.currentPeriodEnd ? new Date(s.starred.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : ""}`}>
-                            ★ STARRED{s.starred.status === "past_due" ? " · PAST DUE" : s.starred.cancelAtPeriodEnd ? " · CANCELLING" : ""}
+                            ★ STARRED{s.starred.source === "free" ? " · FREE" : s.starred.source === "package" ? " · PACKAGE" : ""}{s.starred.status === "past_due" ? " · PAST DUE" : s.starred.cancelAtPeriodEnd ? " · CANCELLING" : ""}
                           </span>
                         )}
                         {s.premium && (
                           <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-amber-100 text-amber-800" title={s.premium.cancelAtPeriodEnd ? `Cancelling — runs to ${s.premium.currentPeriodEnd ? new Date(s.premium.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "end of paid month"}` : `Renews ${s.premium.currentPeriodEnd ? new Date(s.premium.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : ""}`}>
-                            ◆ PREMIUM{s.premium.status === "past_due" ? " · PAST DUE" : s.premium.cancelAtPeriodEnd ? " · CANCELLING" : ""}
+                            ◆ PREMIUM{s.premium.source === "free" ? " · FREE" : s.premium.source === "package" ? " · PACKAGE" : ""}{s.premium.status === "past_due" ? " · PAST DUE" : s.premium.cancelAtPeriodEnd ? " · CANCELLING" : ""}
                           </span>
                         )}
                       </div>
@@ -1421,7 +1437,31 @@ function AdminSponsorsContent() {
                               className="px-3 py-1.5 border border-gray-200 text-gray-600 rounded-lg text-xs font-semibold hover:bg-gray-100">
                               Visit Site ↗
                             </WorkspaceAnchor>
-                            {s.starred && !s.starred.cancelAtPeriodEnd && (
+                            {/* Free-grant toggles: on/off, no dates. Paid or
+                                package rows show why the toggle is locked. */}
+                            {(!s.starred || s.starred.source === "free") ? (
+                              <button onClick={() => toggleFreeGrant(s.id, "starred", !s.starred, s.businessName)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${s.starred ? "bg-amber-500 text-white border-amber-500 hover:bg-amber-600" : "border-gray-300 text-gray-600 hover:bg-gray-100"}`}
+                                title="Free Starred Community Partners, toggled on or off with no end date">
+                                Free Starred: {s.starred ? "ON" : "OFF"}
+                              </button>
+                            ) : (
+                              <span className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-400" title={s.starred.source === "package" ? "Starred is included in this business's package" : "Starred is paid for this business"}>
+                                Free Starred: {s.starred.source === "package" ? "in package" : "paid"}
+                              </span>
+                            )}
+                            {(!s.premium || s.premium.source === "free") ? (
+                              <button onClick={() => toggleFreeGrant(s.id, "premium", !s.premium, s.businessName)}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border ${s.premium ? "bg-amber-500 text-white border-amber-500 hover:bg-amber-600" : "border-gray-300 text-gray-600 hover:bg-gray-100"}`}
+                                title="Free Premium Directory placement, toggled on or off with no end date">
+                                Free Premium: {s.premium ? "ON" : "OFF"}
+                              </button>
+                            ) : (
+                              <span className="px-3 py-1.5 rounded-lg text-xs font-semibold border border-gray-200 text-gray-400" title={s.premium.source === "package" ? "Premium Directory is included in this business's package" : "Premium Directory is paid for this business"}>
+                                Free Premium: {s.premium.source === "package" ? "in package" : "paid"}
+                              </span>
+                            )}
+                            {s.starred && s.starred.source !== "free" && !s.starred.cancelAtPeriodEnd && (
                               <button onClick={() => cancelStarred(s.starred!.id)}
                                 className="px-3 py-1.5 border border-amber-300 text-amber-800 rounded-lg text-xs font-semibold hover:bg-amber-50">
                                 Cancel Starred
@@ -1432,7 +1472,7 @@ function AdminSponsorsContent() {
                                 Cancelling — runs to {s.starred.currentPeriodEnd ? new Date(s.starred.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "end of paid month"}
                               </span>
                             )}
-                            {s.premium && !s.premium.cancelAtPeriodEnd && (
+                            {s.premium && s.premium.source !== "free" && !s.premium.cancelAtPeriodEnd && (
                               <button onClick={() => cancelPremium(s.premium!.id)}
                                 className="px-3 py-1.5 border border-amber-300 text-amber-800 rounded-lg text-xs font-semibold hover:bg-amber-50">
                                 Cancel Premium
