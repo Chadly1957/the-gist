@@ -177,6 +177,7 @@ export async function GET(req: NextRequest) {
     startedAt: s.startedAt ? s.startedAt.toISOString() : null,
     currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+    monthlyAmountCents: s.monthlyAmountCents,
   }));
   const starredTaken = await prisma.starredBoardSubscription.count({
     where: { workspaceId: profile.workspaceId, status: { in: [...STARRED_LIVE_STATUSES] } },
@@ -202,6 +203,7 @@ export async function GET(req: NextRequest) {
     startedAt: s.startedAt ? s.startedAt.toISOString() : null,
     currentPeriodEnd: s.currentPeriodEnd ? s.currentPeriodEnd.toISOString() : null,
     cancelAtPeriodEnd: s.cancelAtPeriodEnd,
+    monthlyAmountCents: s.monthlyAmountCents,
   }));
 
   // Package state for this business (Dec 2026): catalog, capacity, own

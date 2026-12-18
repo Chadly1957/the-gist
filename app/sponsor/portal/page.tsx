@@ -35,6 +35,7 @@ interface StarredSubscription {
   startedAt: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  monthlyAmountCents?: number;
 }
 
 interface StarredAvailability {
@@ -51,6 +52,7 @@ interface PremiumSubscription {
   startedAt: string | null;
   currentPeriodEnd: string | null;
   cancelAtPeriodEnd: boolean;
+  monthlyAmountCents?: number;
 }
 
 interface Booking {
@@ -503,7 +505,7 @@ function PortalContent() {
                 ? "Starred — payment past due. Update payment via your Stripe invoice email; your spot keeps showing while Stripe retries."
                 : st.cancelAtPeriodEnd
                   ? `Starred — active since ${formatStarredDate(st.startedAt)}, cancelling, runs to ${formatStarredDate(st.currentPeriodEnd)}.`
-                  : `Starred — active since ${formatStarredDate(st.startedAt)}${st.currentPeriodEnd ? `, renews ${formatStarredDate(st.currentPeriodEnd)}` : ""}.`}
+                  : st.monthlyAmountCents === 0 ? `Starred — included free since ${formatStarredDate(st.startedAt)}. Nothing to pay.` : `Starred — active since ${formatStarredDate(st.startedAt)}${st.currentPeriodEnd ? `, renews ${formatStarredDate(st.currentPeriodEnd)}` : ""}.`}
             </p>
           ) : !canStar ? (
             <p className="text-xs text-amber-800 mt-2">Once your listing is approved you can star it here.</p>
@@ -519,7 +521,7 @@ function PortalContent() {
               )}
             </>
           )}
-          {st && !starredIncluded && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
+          {st && !starredIncluded && st.monthlyAmountCents !== 0 && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
           {starredError && <p className="text-xs text-red-600 mt-2">{starredError}</p>}
         </div>
     {/* Premium Directory Placement: pin this listing at the top of
@@ -537,7 +539,7 @@ function PortalContent() {
                 ? "Premium — payment past due. Update payment via your Stripe invoice email; your spot keeps showing while Stripe retries."
                 : pm.cancelAtPeriodEnd
                   ? `Premium — active since ${formatPremiumDate(pm.startedAt)}, cancelling, runs to ${formatPremiumDate(pm.currentPeriodEnd)}.`
-                  : `Premium — active since ${formatPremiumDate(pm.startedAt)}${pm.currentPeriodEnd ? `, renews ${formatPremiumDate(pm.currentPeriodEnd)}` : ""}.`}
+                  : pm.monthlyAmountCents === 0 ? `Premium — included free since ${formatPremiumDate(pm.startedAt)}. Nothing to pay.` : `Premium — active since ${formatPremiumDate(pm.startedAt)}${pm.currentPeriodEnd ? `, renews ${formatPremiumDate(pm.currentPeriodEnd)}` : ""}.`}
             </p>
           ) : !canGoPremium ? (
             <p className="text-xs text-amber-800 mt-2">Once your listing is approved you can go premium here.</p>
@@ -546,7 +548,7 @@ function PortalContent() {
               {premiumBusy ? "Starting checkout…" : "Make premium — $20/mo"}
             </button>
           )}
-          {pm && !premiumIncluded && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
+          {pm && !premiumIncluded && pm.monthlyAmountCents !== 0 && <p className="text-xs text-amber-700 mt-1.5">To cancel, reply to any Gist email or contact Chad. Your spot keeps showing through the end of your paid month.</p>}
           {premiumError && <p className="text-xs text-red-600 mt-2">{premiumError}</p>}
         </div>
       </>
