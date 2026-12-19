@@ -77,6 +77,8 @@ test("generate returns cleaned sentence from mocked Qwen response", async () => 
         assert.ok(String(url).includes("ai-gateway.vercel.sh"));
         const body = JSON.parse(String(init.body));
         assert.equal(body.model, "alibaba/qwen4-35b-a3b");
+        // Reasoning tokens count against the cap; 80 starved the reply.
+        assert.ok(body.max_tokens >= 500);
         return {
           ok: true,
           json: async () => ({
@@ -94,7 +96,7 @@ test("generate handles missing token and model failure plainly", async () => {
   assert.ok("error" in noToken && noToken.error.includes("not configured"));
   const failed = await generatePreheader([{ title: "X" }], "Decatur", {
     token: "test",
-    fetchImpl: async () => ({ ok: false, json: async () => ({}) }),
+    fetchImpl: async () => ({ ok: false, status: 403, json: async () => ({}), text: async () => "forbidden" }),
   });
-  assert.ok("error" in failed && failed.error.includes("failed"));
+  assert.ok("error" in failed && failed.error.includes("failed") && failed.error.includes("403"));
 });

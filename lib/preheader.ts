@@ -100,7 +100,12 @@ export function cleanAiPreheader(raw: string): string {
 export type FetchLike = (
   url: string,
   init: Record<string, unknown>
-) => Promise<{ ok: boolean; json: () => Promise<unknown> }>;
+) => Promise<{
+  ok: boolean;
+  status?: number;
+  json: () => Promise<unknown>;
+  text?: () => Promise<string>;
+}>;
 
 export async function generatePreheader(
   articles: PreheaderArticle[],
@@ -133,25 +138,46 @@ export async function generatePreheader(
       body: JSON.stringify({
         model: AI_MODEL,
         temperature: 0.7,
-        max_tokens: 80,
+        // Qwen 4 reasons by default and reasoning tokens count against
+        // max_tokens. The original 80-token cap could be spent entirely
+        // on reasoning, returning empty content (Chad hit this Dec 18,
+        // 2026, first live click). 1000 leaves room for reasoning plus
+        // the sentence; worst case cost is still well under a tenth of
+        // a cent at $0.36 per million output tokens.
+        max_tokens: 1000,
+        include_reasoning: false,
         messages: [
           { role: "system", content: system },
           { role: "user", content: user },
         ],
       }),
     });
-    if (!res.ok) return { error: "The AI draft failed. Try again, or write the preheader by hand." };
+    if (!res.ok) {
+      const detail = res.text ? (await res.text().catch(() => "")).slice(0, 300) : "";
+      console.error(
+        `[preheader-ai] gateway error status=${res.status ?? "unknown"} body=${detail}`
+      );
+      return {
+        error: `The AI draft failed (gateway ${res.status ?? "error"}). Try again, or write the preheader by hand.`,
+      };
+    }
     const data = (await res.json()) as {
-      choices?: { message?: { content?: string } }[];
+      choices?: { message?: { content?: string }; finish_reason?: string }[];
     };
     const content =
       data.choices && data.choices[0] && data.choices[0].message
         ? data.choices[0].message.content || ""
         : "";
     const preheader = cleanAiPreheader(content);
-    if (!preheader) return { error: "The AI came back empty. Try again, or write it by hand." };
+    if (!preheader) {
+      console.error(
+        `[preheader-ai] empty content finish=${data.choices?.[0]?.finish_reason ?? "unknown"}`
+      );
+      return { error: "The AI came back empty. Try again, or write it by hand." };
+    }
     return { preheader };
-  } catch {
+  } catch (err) {
+    console.error("[preheader-ai] request failed", err);
     return { error: "The AI draft timed out. Try again, or write the preheader by hand." };
   } finally {
     clearTimeout(timer);

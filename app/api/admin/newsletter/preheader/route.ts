@@ -43,7 +43,16 @@ export async function POST(req: NextRequest) {
   }
 
   const ws = await getWorkspace();
-  const result = await generatePreheader(articles, ws.name);
+  // Token chain: explicit AI_GATEWAY_API_KEY if Chad ever sets one,
+  // else the per-request OIDC token Vercel injects as a header on
+  // function invocations, else the env copy (build/local). Reading
+  // only process.env can miss the runtime token.
+  const token =
+    process.env.AI_GATEWAY_API_KEY ||
+    req.headers.get("x-vercel-oidc-token") ||
+    process.env.VERCEL_OIDC_TOKEN ||
+    "";
+  const result = await generatePreheader(articles, ws.name, { token });
   if ("error" in result) {
     return NextResponse.json({ error: result.error }, { status: 502 });
   }
