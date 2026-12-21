@@ -652,6 +652,11 @@ function ImageBlockFields({
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError("Image must be 10MB or smaller.");
+      if (fileRef.current) fileRef.current.value = "";
+      return;
+    }
     setUploading(true);
     setUploadError("");
     try {
@@ -710,7 +715,7 @@ function ImageBlockFields({
           </label>
         </div>
         {uploadError && <p className="text-xs text-red-500 mt-1">{uploadError}</p>}
-        <p className="text-xs text-gray-400 mt-1">Paste a URL or upload an image. Uploaded images are stored in Supabase Storage.</p>
+        <p className="text-xs text-gray-400 mt-1">Paste a URL or upload an image (PNG, JPG, WebP, or GIF, up to 10MB).</p>
       </div>
 
       {/* Alt text */}

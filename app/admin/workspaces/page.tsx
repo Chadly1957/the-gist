@@ -97,6 +97,11 @@ function WorkspaceEditor({
   const [error, setError] = useState("");
 
   function pickFile(kind: "logo" | "hero" | "deals-logo" | "deals-header", file: File | null) {
+    if (file && file.size > 10 * 1024 * 1024) {
+      setError("Image must be 10MB or smaller.");
+      return;
+    }
+    setError("");
     if (kind === "logo") {
       if (logoPreview) URL.revokeObjectURL(logoPreview);
       setLogoFile(file);
@@ -211,7 +216,7 @@ function WorkspaceEditor({
       <div className="grid grid-cols-2 gap-3">
         <BrandingPicker
           label="Logo"
-          hint="Nav logo. PNG/JPG/WebP/GIF."
+          hint="Nav logo. PNG/JPG/WebP/GIF, up to 10MB."
           currentUrl={workspace.logoUrl}
           preview={logoPreview}
           removed={logoRemoved}
@@ -221,7 +226,7 @@ function WorkspaceEditor({
         />
         <BrandingPicker
           label="Hero image"
-          hint="Homepage hero photo. PNG/JPG/WebP/GIF."
+          hint="Homepage hero photo. PNG/JPG/WebP/GIF, up to 10MB."
           currentUrl={workspace.heroImageUrl}
           preview={heroPreview}
           removed={heroRemoved}
@@ -234,7 +239,7 @@ function WorkspaceEditor({
       <div className="grid grid-cols-2 gap-3">
         <BrandingPicker
           label="Deals logo"
-          hint="The Gist Deals portal header. PNG/JPG/WebP/GIF."
+          hint="The Gist Deals portal header. PNG/JPG/WebP/GIF, up to 10MB."
           currentUrl={workspace.dealsLogoUrl}
           preview={dealsLogoPreview}
           removed={dealsLogoRemoved}
@@ -244,7 +249,7 @@ function WorkspaceEditor({
         />
         <BrandingPicker
           label="Deals email header"
-          hint="Wide banner at the top of the weekly deals email. PNG/JPG/WebP/GIF."
+          hint="Wide banner at the top of the weekly deals email. PNG/JPG/WebP/GIF, up to 10MB."
           currentUrl={workspace.dealsEmailHeaderUrl}
           preview={dealsHeaderPreview}
           removed={dealsHeaderRemoved}
