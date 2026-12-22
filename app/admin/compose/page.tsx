@@ -45,6 +45,10 @@ export default function ComposePage() {
   const [preheader, setPreheader] = useState("");
   const [preheaderAiLoading, setPreheaderAiLoading] = useState(false);
   const [preheaderAiError, setPreheaderAiError] = useState("");
+  const [subjectAiLoading, setSubjectAiLoading] = useState(false);
+  const [subjectAiError, setSubjectAiError] = useState("");
+  const [introAiLoading, setIntroAiLoading] = useState(false);
+  const [introAiError, setIntroAiError] = useState("");
   const [blurb, setBlurb] = useState("");
   const [newsletterDate, setNewsletterDate] = useState(todayStr());
   const savedDraftRef = useRef<{ selectedTemplateId?: string; selectedArticleIds?: string[] } | null>(null);
@@ -312,6 +316,8 @@ export default function ComposePage() {
     setSubject(defaultSubject(workspace.name));
     setPreheader("");
     setPreheaderAiError("");
+    setSubjectAiError("");
+    setIntroAiError("");
     setBlurb("");
     setNewsletterDate(todayStr());
     const def = templates.find((t) => t.isDefault);
@@ -395,6 +401,74 @@ export default function ComposePage() {
       setPreheaderAiError("Network error. Write the preheader by hand for now.");
     } finally {
       setPreheaderAiLoading(false);
+    }
+  }
+
+  async function handleAiSubject() {
+    if (selectedArticles.length === 0) {
+      setSubjectAiError("Select at least one article first, then I can draft a subject from it.");
+      return;
+    }
+    // Confirm before replacing a subject Chad actually wrote. The
+    // untouched default (city plus date) is fair game without asking.
+    if (
+      subject.trim() &&
+      subject.trim() !== defaultSubject(workspace.name).trim() &&
+      !confirm("Replace your current subject with an AI draft? You can edit it after.")
+    ) {
+      return;
+    }
+    setSubjectAiLoading(true);
+    setSubjectAiError("");
+    try {
+      const res = await workspaceFetch("/api/admin/newsletter/compose-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "subject",
+          articleIds: selectedArticles.map((a) => a.id),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.subject) {
+        setSubjectAiError(data.error || "The AI draft failed. Write the subject by hand for now.");
+        return;
+      }
+      setSubject(data.subject);
+    } catch {
+      setSubjectAiError("Network error. Write the subject by hand for now.");
+    } finally {
+      setSubjectAiLoading(false);
+    }
+  }
+
+  async function handleAiIntro() {
+    if (!blurb.trim() && selectedArticles.length === 0) {
+      setIntroAiError("Jot a quick idea in the intro box first, or select some articles, then I can draft the opening.");
+      return;
+    }
+    setIntroAiLoading(true);
+    setIntroAiError("");
+    try {
+      const res = await workspaceFetch("/api/admin/newsletter/compose-ai", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          kind: "intro",
+          idea: blurb,
+          articleIds: selectedArticles.map((a) => a.id),
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.intro) {
+        setIntroAiError(data.error || "The AI draft failed. Your idea is still in the box.");
+        return;
+      }
+      setBlurb(data.intro);
+    } catch {
+      setIntroAiError("Network error. Your idea is still in the box.");
+    } finally {
+      setIntroAiLoading(false);
     }
   }
 
@@ -898,12 +972,27 @@ export default function ComposePage() {
                 <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">
                   Email Subject
                 </label>
-                <input
-                  type="text"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
-                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={subject}
+                    onChange={(e) => setSubject(e.target.value)}
+                    className="flex-1 min-w-0 px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAiSubject}
+                    disabled={subjectAiLoading}
+                    title="Draft a subject from the selected articles, in your usual style"
+                    className="shrink-0 px-3 py-2.5 rounded-lg text-sm font-semibold border border-green-200 text-green-700 hover:bg-green-50 transition-colors disabled:opacity-50"
+                  >
+                    {subjectAiLoading ? "Drafting…" : "✨ AI subject"}
+                  </button>
+                </div>
+                <p className={`text-xs mt-1 ${subject.length > 50 ? "text-amber-600" : "text-gray-400"}`}>
+                  {subject.length} characters · your usual style is one emoji plus a short phrase.
+                </p>
+                {subjectAiError && <p className="text-xs text-red-500 mt-1">{subjectAiError}</p>}
               </div>
 
               {/* Preheader */}
@@ -956,16 +1045,31 @@ export default function ComposePage() {
 
               {/* Optional blurb */}
               <div>
-                <label className="block text-xs font-semibold text-gray-600 mb-1.5 uppercase tracking-wide">
-                  Optional Intro Blurb
-                </label>
+                <div className="flex items-center justify-between mb-1.5">
+                  <label className="block text-xs font-semibold text-gray-600 uppercase tracking-wide">
+                    Optional Intro Blurb
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleAiIntro}
+                    disabled={introAiLoading}
+                    title="Rewrite your idea into the opening, or draft one from the selected articles if the box is empty"
+                    className="shrink-0 px-3 py-1.5 rounded-lg text-sm font-semibold border border-green-200 text-green-700 hover:bg-green-50 transition-colors disabled:opacity-50"
+                  >
+                    {introAiLoading ? "Drafting…" : "✨ AI rewrite"}
+                  </button>
+                </div>
                 <textarea
                   value={blurb}
                   onChange={(e) => setBlurb(e.target.value)}
                   rows={5}
-                  placeholder={"Add a personal note for today's issue…\n\nUse blank lines to create new paragraphs. Paste a link and it becomes clickable, or write [link text](https://example.com)."}
+                  placeholder={"Jot the general idea, then hit AI rewrite. Or leave it empty and AI drafts from the selected articles.\n\nUse blank lines to create new paragraphs. Paste a link and it becomes clickable, or write [link text](https://example.com)."}
                   className="w-full px-3 py-2.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-y"
                 />
+                <p className="text-xs text-gray-400 mt-1">
+                  AI keeps your idea and writes it as: greeting, a few sentences, short outro. Edit it however you like after.
+                </p>
+                {introAiError && <p className="text-xs text-red-500 mt-1">{introAiError}</p>}
               </div>
 
               {/* Selected articles preview */}
