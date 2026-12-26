@@ -4,6 +4,8 @@ import { getAdminSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
+
 function getR2Client() {
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
@@ -25,6 +27,7 @@ export async function POST(req: NextRequest) {
 
   if (!file) return NextResponse.json({ error: "No file provided." }, { status: 400 });
   if (!file.type.startsWith("image/")) return NextResponse.json({ error: "File must be an image." }, { status: 400 });
+  if (file.size > MAX_UPLOAD_BYTES) return NextResponse.json({ error: "Image must be 10MB or smaller." }, { status: 400 });
 
   const r2 = getR2Client();
   const bucket = process.env.R2_BUCKET_NAME;

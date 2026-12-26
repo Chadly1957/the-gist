@@ -5,6 +5,8 @@ import { basePrisma } from "@/lib/db-base";
 
 export const dynamic = "force-dynamic";
 
+const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10MB
+
 function getR2Client() {
   const accountId = process.env.R2_ACCOUNT_ID;
   const accessKeyId = process.env.R2_ACCESS_KEY_ID;
@@ -44,6 +46,9 @@ export async function POST(req: NextRequest) {
   }
   if (file.type !== "image/png" && file.type !== "image/jpeg" && file.type !== "image/webp" && file.type !== "image/gif") {
     return NextResponse.json({ error: "Image must be a PNG, JPG, WebP, or GIF." }, { status: 400 });
+  }
+  if (file.size > MAX_UPLOAD_BYTES) {
+    return NextResponse.json({ error: "Image must be 10MB or smaller." }, { status: 400 });
   }
 
   const r2 = getR2Client();
