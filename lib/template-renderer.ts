@@ -4,7 +4,7 @@ import { preheaderHtml } from "./preheader";
 
 export interface Block {
   id: string;
-  type: "header" | "text" | "image" | "articles" | "divider" | "footer" | "button" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword" | "featured_ad" | "compact_reminder";
+  type: "header" | "text" | "image" | "articles" | "divider" | "footer" | "button" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword" | "featured_ad" | "compact_reminder" | "plus_supporters";
   content: Record<string, unknown>;
 }
 
@@ -799,9 +799,42 @@ const DEALS_DEFAULT_COPY: DealsCopy = {
 
 export const DEALS_BUYER_COPY: DealsCopy = {
   headline: "Your Deals Book Is Ready",
-  body: "Your lifetime book is stocked with this week's local deals. Open it anytime to browse and save.",
+  body: "Your book is stocked with this week's local deals. Open it anytime to browse and save.",
   buttonLabel: "Open Your Deals Book",
 };
+
+// Gist Plus variants of the deals_signup block (Dec 22, 2026). Send paths
+// pick per recipient: Plus member, grandfathered Deals owner, or everyone
+// else. The pitch only replaces the template copy after Chad launches
+// Plus in that city; before that, non-buyers keep the template pitch.
+export const PLUS_PITCH_COPY: DealsCopy = {
+  headline: "Gist Plus Is Open",
+  body: "Half-price Dinner Club, Deals included, a quarterly goodie drop from local makers, and your name in the newsletter. $10 a month, or $99 for the founding year.",
+  buttonLabel: "Join Gist Plus",
+};
+
+export const PLUS_MEMBER_COPY: DealsCopy = {
+  headline: "Thanks for Being Plus",
+  body: "Your Deals book is included, your Dinner Club code is on your member page, and your name is in today's supporter roll.",
+  buttonLabel: "Open My Member Page",
+};
+
+// Supporter roll: Plus member names in every issue, generated at send
+// time from active members who did not opt out. Compact by design, since
+// it runs daily. Names arrive pre-formatted (first name, last initial)
+// and are escaped here because they are reader input.
+export function renderPlusSupporters(names: string[]): string {
+  if (names.length === 0) return "";
+  const line = names.map((n) => escapeHtml(n)).join(", ");
+  return `
+    <div style="padding:16px 40px;">
+      <div style="border-top:1px solid #e5e7eb;padding-top:14px;text-align:center;">
+        <div style="font-family:sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#24726f;margin-bottom:6px;">Gist Plus Supporters</div>
+        <div style="font-size:13px;color:#4b5563;line-height:1.6;font-family:sans-serif;">${line}</div>
+        <div style="font-size:12px;color:#9ca3af;font-family:sans-serif;margin-top:6px;">Plus members keep this newsletter free for everyone.</div>
+      </div>
+    </div>`;
+}
 
 // Non-buyer pitch copy comes from the template's deals_signup block when set,
 // otherwise the defaults above.
@@ -1019,6 +1052,7 @@ export function renderTemplate(
     boardItems?: BoardItem[];
     featuredAd?: PackagePlacementItem | null;
     compactReminder?: PackagePlacementItem | null;
+    plusSupporters?: string[];
   } = {},
   tracking?: TrackingConfig,
   events: EventItem[] = [],
@@ -1030,7 +1064,7 @@ export function renderTemplate(
   guideSpotlights?: Map<string, GuideSpotlightItem>,
   preheader?: string
 ): string {
-  const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], boardItems = [], featuredAd = null, compactReminder = null } = sponsors;
+  const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], boardItems = [], featuredAd = null, compactReminder = null, plusSupporters = [] } = sponsors;
 
   const bodyContent = blocks
     .map((block) => {
@@ -1079,6 +1113,8 @@ export function renderTemplate(
           return renderTipJar(block.content);
         case "deals_signup":
           return renderDealsSignup();
+        case "plus_supporters":
+          return renderPlusSupporters(plusSupporters);
         case "rewards":
           return renderRewards(block.content);
         case "crossword":
@@ -1110,6 +1146,15 @@ export function renderTemplate(
     })
     .join("\n");
 
+  // Name roll in every issue (Chad Dec 22, 2026): if the template has no
+  // plus_supporters block, append the roll so members are named daily
+  // without Chad hand-editing every template. Empty before launch, when
+  // there are no members, so pre-launch issues are unchanged.
+  const supportersHtml =
+    plusSupporters.length > 0 && !blocks.some((b) => b.type === "plus_supporters")
+      ? renderPlusSupporters(plusSupporters)
+      : "";
+
   const openPixel = tracking
     ? `<img src="${tracking.baseUrl}/api/track/open?r=${RECIPIENT_PLACEHOLDER}" width="1" height="1" alt="" style="display:none;width:1px;height:1px;border:0;" />`
     : "";
@@ -1135,6 +1180,7 @@ export function renderTemplate(
   ${preheaderHtml(preheader)}
   <div class="wrapper">
     ${bodyContent}
+    ${supportersHtml}
   </div>
   ${openPixel}
 </body>

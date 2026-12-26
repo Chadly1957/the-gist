@@ -11,6 +11,7 @@ import {
   couponBookPrepaidYearEnd,
   couponBookPurchaseHasAccess,
 } from "@/lib/coupon-book";
+import { remainingDays } from "@/lib/plus";
 import {
   getBookSubscriptionState,
   subscriptionPeriodEnd,
@@ -200,6 +201,257 @@ async function fulfillCouponBookGift(workspaceId: string, session: Stripe.Checko
     gifterEmail: (session.metadata?.gifterEmail || "").trim(),
     giftMessage: (session.metadata?.giftMessage || "").trim(),
   });
+}
+
+
+// Gist Plus fulfillment (Dec 22, 2026). Creates or updates the membership,
+// grants a Plus-sourced Deals row that tracks the Plus paid-through date
+// (so the one Deals access rule covers book, QR, digest, and guides), and
+// pauses a standalone annual Deals row on upgrade: remaining days are
+// recorded and its $15 renewal is set to cancel at period end so the
+// member is never double-billed. Grandfathered lifetime rows are never
+// touched. Idempotent per checkout session: a re-delivered event updates
+// status only and never re-pauses, re-credits, or re-emails.
+async function fulfillPlusMembership(stripe: Stripe, workspaceId: string, session: Stripe.Checkout.Session) {
+  const email = (session.metadata?.email || session.customer_details?.email || "").trim().toLowerCase();
+  if (!email || !email.includes("@")) {
+    console.error(`Plus payment captured but no email for session ${session.id}`);
+    return;
+  }
+  const subscriptionId = typeof session.subscription === "string" ? session.subscription : null;
+  const customerId = typeof session.customer === "string" ? session.customer : null;
+  const state = subscriptionId ? await getBookSubscriptionState(stripe, subscriptionId) : null;
+  const plan = session.metadata?.plan === "annual" ? "annual" : "monthly";
+  const fallbackEnd = new Date();
+  if (plan === "annual") fallbackEnd.setFullYear(fallbackEnd.getFullYear() + 1);
+  else fallbackEnd.setMonth(fallbackEnd.getMonth() + 1);
+  const periodEnd = state?.accessUntil ?? fallbackEnd;
+  const status = state?.subscriptionStatus ?? "active";
+  const cancelAtPeriodEnd = state?.cancelAtPeriodEnd ?? false;
+
+  const existing = await basePrisma.plusMembership.findUnique({
+    where: { workspaceId_email: { workspaceId, email } },
+  });
+  const isRedelivery = existing?.stripeSessionId === session.id;
+
+  const member = await basePrisma.plusMembership.upsert({
+    where: { workspaceId_email: { workspaceId, email } },
+    update: {
+      plan,
+      founding: session.metadata?.founding === "true",
+      liferDiscount: session.metadata?.liferDiscount === "true",
+      prorateCreditCents: Number(session.metadata?.prorateCreditCents || 0) || 0,
+      stripeCustomerId: customerId ?? undefined,
+      stripeSubscriptionId: subscriptionId ?? undefined,
+      stripeSessionId: session.id,
+      subscriptionStatus: status,
+      currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd,
+      ...(session.metadata?.displayName ? { displayName: session.metadata.displayName } : {}),
+      nameOptOut: session.metadata?.nameOptOut === "true",
+    },
+    create: {
+      workspaceId,
+      email,
+      plan,
+      founding: session.metadata?.founding === "true",
+      liferDiscount: session.metadata?.liferDiscount === "true",
+      prorateCreditCents: Number(session.metadata?.prorateCreditCents || 0) || 0,
+      stripeCustomerId: customerId,
+      stripeSubscriptionId: subscriptionId,
+      stripeSessionId: session.id,
+      subscriptionStatus: status,
+      currentPeriodEnd: periodEnd,
+      cancelAtPeriodEnd,
+      displayName: session.metadata?.displayName || null,
+      nameOptOut: session.metadata?.nameOptOut === "true",
+    },
+  });
+
+  // Plus-granted Deals row. Keyed by the checkout session so redelivery
+  // reuses it. accessUntil mirrors the Plus paid-through date.
+  const plusRow = await basePrisma.couponBookPurchase.upsert({
+    where: { stripeSessionId: session.id },
+    update: {
+      active: true,
+      email,
+      source: "plus",
+      isLifetime: false,
+      stripeSubscriptionId: subscriptionId ?? undefined,
+      subscriptionStatus: status,
+      accessUntil: periodEnd,
+      cancelAtPeriodEnd,
+    },
+    create: {
+      workspaceId,
+      email,
+      stripeSessionId: session.id,
+      active: true,
+      source: "plus",
+      isLifetime: false,
+      stripeSubscriptionId: subscriptionId,
+      subscriptionStatus: status,
+      accessUntil: periodEnd,
+      cancelAtPeriodEnd,
+    },
+  });
+  if (member.plusDealsPurchaseId !== plusRow.id) {
+    await basePrisma.plusMembership.update({
+      where: { id: member.id },
+      data: { plusDealsPurchaseId: plusRow.id },
+    });
+  }
+
+  if (isRedelivery) return;
+
+  // Pause standalone Deals on upgrade, once. Record remaining days for
+  // restore if Plus ends, and stop the $15 renewal so there is no double
+  // billing while Plus is active.
+  const pausedPurchaseId = session.metadata?.pausedPurchaseId || "";
+  if (pausedPurchaseId && member.dealsPausedDaysRemaining == null) {
+    const paused = await basePrisma.couponBookPurchase.findFirst({
+      where: { id: pausedPurchaseId, workspaceId, email },
+    });
+    if (paused && !paused.isLifetime && paused.source !== "plus") {
+      const days = remainingDays(paused.accessUntil, new Date());
+      await basePrisma.plusMembership.update({
+        where: { id: member.id },
+        data: { pausedDealsPurchaseId: paused.id, dealsPausedDaysRemaining: days },
+      });
+      if (paused.stripeSubscriptionId) {
+        try {
+          await stripe.subscriptions.update(paused.stripeSubscriptionId, {
+            cancel_at_period_end: true,
+          });
+          await basePrisma.couponBookPurchase.update({
+            where: { id: paused.id },
+            data: { cancelAtPeriodEnd: true },
+          });
+        } catch (err) {
+          console.error(
+            `Plus upgrade: could not stop Deals renewal ${paused.stripeSubscriptionId} for ${email}; member may be double-billed at renewal. Fix in Stripe.`,
+            err,
+          );
+        }
+      }
+    }
+  }
+
+  try {
+    const { sendPlusWelcomeEmail } = await import("@/lib/plus-email");
+    await sendPlusWelcomeEmail({
+      workspaceId,
+      to: email,
+      magicToken: plusRow.magicToken,
+      joinedAt: member.createdAt,
+    });
+  } catch (err) {
+    console.error(`Plus welcome email failed for ${email}:`, err);
+  }
+}
+
+// Plus subscription lifecycle. Keeps the membership and its Plus-granted
+// Deals row in sync with Stripe. When the subscription is fully deleted,
+// any paused standalone Deals days are restored to that row so the member
+// keeps the Deals time they already paid for. Returns true when the event
+// belonged to a Plus membership.
+async function handlePlusSubscriptionEvent(event: Stripe.Event, stripe: Stripe): Promise<boolean> {
+  const obj = event.data.object as unknown as Record<string, unknown>;
+  let subscriptionId: string | null = null;
+  if (event.type.startsWith("customer.subscription")) {
+    subscriptionId = typeof obj.id === "string" ? obj.id : null;
+  } else {
+    if (typeof obj.subscription === "string") subscriptionId = obj.subscription;
+    const parent = obj.parent as
+      | { subscription_details?: { subscription?: string } }
+      | undefined;
+    if (!subscriptionId && typeof parent?.subscription_details?.subscription === "string") {
+      subscriptionId = parent.subscription_details.subscription;
+    }
+  }
+  if (!subscriptionId) return false;
+
+  const member = await basePrisma.plusMembership.findUnique({
+    where: { stripeSubscriptionId: subscriptionId },
+  });
+  if (!member) return false;
+
+  const syncPlusRow = async (status: string, periodEnd: Date | null, cancelAtPeriodEnd: boolean) => {
+    if (!member.plusDealsPurchaseId) return;
+    await basePrisma.couponBookPurchase.update({
+      where: { id: member.plusDealsPurchaseId },
+      data: {
+        subscriptionStatus: status,
+        ...(periodEnd ? { accessUntil: periodEnd } : {}),
+        cancelAtPeriodEnd,
+      },
+    });
+  };
+
+  if (event.type === "invoice.paid") {
+    const state = await getBookSubscriptionState(stripe, subscriptionId);
+    if (state) {
+      await basePrisma.plusMembership.update({
+        where: { id: member.id },
+        data: {
+          subscriptionStatus: state.subscriptionStatus,
+          ...(state.accessUntil ? { currentPeriodEnd: state.accessUntil } : {}),
+          cancelAtPeriodEnd: state.cancelAtPeriodEnd,
+        },
+      });
+      await syncPlusRow(state.subscriptionStatus, state.accessUntil, state.cancelAtPeriodEnd);
+    }
+  } else if (event.type === "invoice.payment_failed") {
+    await basePrisma.plusMembership.update({
+      where: { id: member.id },
+      data: { subscriptionStatus: "past_due" },
+    });
+    await syncPlusRow("past_due", null, member.cancelAtPeriodEnd);
+    console.error(
+      `Plus payment failed for subscription ${subscriptionId} (member ${member.id}); access runs through the paid-through date.`,
+    );
+  } else if (event.type === "customer.subscription.updated") {
+    const sub = event.data.object as Stripe.Subscription;
+    const periodEnd = subscriptionPeriodEnd(sub);
+    await basePrisma.plusMembership.update({
+      where: { id: member.id },
+      data: {
+        subscriptionStatus: sub.status,
+        ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
+        cancelAtPeriodEnd: sub.cancel_at_period_end,
+      },
+    });
+    await syncPlusRow(sub.status, periodEnd, sub.cancel_at_period_end);
+  } else if (event.type === "customer.subscription.deleted") {
+    const sub = event.data.object as Stripe.Subscription;
+    const periodEnd = subscriptionPeriodEnd(sub) ?? member.currentPeriodEnd;
+    await basePrisma.plusMembership.update({
+      where: { id: member.id },
+      data: {
+        subscriptionStatus: "canceled",
+        ...(periodEnd ? { currentPeriodEnd: periodEnd } : {}),
+        cancelAtPeriodEnd: false,
+      },
+    });
+    await syncPlusRow("canceled", periodEnd, false);
+    // Restore paused standalone Deals time, once. The member can then renew
+    // standalone Deals or rejoin Plus; the old Stripe subscription is not
+    // resurrected.
+    if (member.pausedDealsPurchaseId && member.dealsPausedDaysRemaining != null) {
+      const restoreUntil = new Date(
+        Date.now() + member.dealsPausedDaysRemaining * 24 * 60 * 60 * 1000,
+      );
+      await basePrisma.couponBookPurchase.updateMany({
+        where: { id: member.pausedDealsPurchaseId, workspaceId: member.workspaceId },
+        data: { accessUntil: restoreUntil, cancelAtPeriodEnd: false },
+      });
+      await basePrisma.plusMembership.update({
+        where: { id: member.id },
+        data: { pausedDealsPurchaseId: null, dealsPausedDaysRemaining: null },
+      });
+    }
+  }
+  return true;
 }
 
 // Presenting Partnership lifecycle: invoice.paid activates, invoice.payment_failed
@@ -966,6 +1218,8 @@ export async function POST(req: NextRequest) {
     if (starredHandled) return NextResponse.json({ received: true, starredBoard: true });
     const premiumHandled = await handlePremiumDirectoryEvent(event, stripe);
     if (premiumHandled) return NextResponse.json({ received: true, premiumDirectory: true });
+    const plusHandled = await handlePlusSubscriptionEvent(event, stripe);
+    if (plusHandled) return NextResponse.json({ received: true, gistPlus: true });
     const bookHandled = await handleCouponBookSubscriptionEvent(event, stripe);
     if (bookHandled) return NextResponse.json({ received: true, couponBook: true });
     const sponsorInvoiceHandled = await handleSponsorWeekInvoiceEvent(event);
@@ -1002,6 +1256,8 @@ export async function POST(req: NextRequest) {
       await fulfillBundleWeekBookings(session);
     } else if (session.metadata?.kind === "coupon_book") {
       await fulfillCouponBookPurchase(stripe, workspaceId, session);
+    } else if (session.metadata?.kind === "gist_plus") {
+      await fulfillPlusMembership(stripe, workspaceId, session);
     } else if (session.metadata?.kind === "coupon_book_gift") {
       await fulfillCouponBookGift(workspaceId, session);
     } else if (session.metadata?.kind === "product") {
@@ -1037,7 +1293,8 @@ export async function POST(req: NextRequest) {
       rewardKind === "product" ||
       rewardKind === "coupon_book" ||
       rewardKind === "coupon_book_upgrade" ||
-      rewardKind === "coupon_book_gift"
+      rewardKind === "coupon_book_gift" ||
+      rewardKind === "gist_plus"
     ) {
       const buyerEmail =
         rewardKind === "coupon_book_gift"

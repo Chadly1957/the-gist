@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { getWorkspaceUrl, withWorkspace } from "@/lib/workspace";
 import { NextRequest, NextResponse } from "next/server";
 import { getEmailClient, htmlToText } from "@/lib/email";
-import { DEALS_BUYER_COPY, resolveDealsPlaceholders, type DealsCopy } from "@/lib/template-renderer";
+import { resolveDealsPlaceholders, type DealsCopy } from "@/lib/template-renderer";
+import { loadDealsVariantMaps, resolveDealsForRecipient } from "@/lib/plus-newsletter";
 
 export const dynamic = "force-dynamic";
 
@@ -28,7 +29,7 @@ const PROCESSING_LEASE_MS = 10 * 60 * 1000;
 // time). Mirrors DEALS_DEFAULT_COPY in lib/template-renderer.
 const DEALS_DEFAULT_COPY: DealsCopy = {
   headline: "Introducing The Gist Deals",
-  body: "Hundreds of deals from local businesses and your favorite stores. $15 once, yours for life.",
+  body: "Hundreds of deals from local businesses and your favorite stores. $15 a year. Renews yearly, cancel anytime.",
   buttonLabel: "Get the Book",
 };
 
@@ -79,13 +80,7 @@ async function processSend(send: QueuedSend) {
 
   // Deals buyers get the portal variant with their magic token; everyone
   // else gets the buy-now pitch. Re-derived here from the live tables.
-  const purchases = await prisma.couponBookPurchase.findMany({
-    where: { active: true },
-    select: { email: true, magicToken: true },
-  });
-  const buyerTokens = new Map(
-    purchases.map((p) => [p.email.toLowerCase(), p.magicToken])
-  );
+  const dealsMaps = await loadDealsVariantMaps(send.workspaceId);
 
   const subscriberIds = remaining
     .map((r) => r.subscriberId)
@@ -99,14 +94,15 @@ async function processSend(send: QueuedSend) {
 
   const personalized = remaining.map((r) => {
     const refCode = (r.subscriberId && refCodeMap.get(r.subscriberId)) || "nocode";
-    const buyerToken = buyerTokens.get(r.email.toLowerCase());
-    const personalizedHtml = resolveDealsPlaceholders(
+    const personalizedHtml = resolveDealsForRecipient(
       send.htmlBody
         .replaceAll("RIDPLACEHOLDER", r.id)
         .replaceAll("EMAILPLACEHOLDER", encodeURIComponent(r.email))
         .replaceAll("REFCODEPLACEHOLDER", refCode),
-      buyerToken ? DEALS_BUYER_COPY : dealsCopy,
-      buyerToken ? `${appUrl}/deals?token=${buyerToken}` : `${appUrl}/deals?source=newsletter`
+      r.email,
+      dealsCopy,
+      appUrl,
+      dealsMaps,
     );
     const unsubUrl = `${appUrl}/api/unsubscribe?r=${r.id}&email=${encodeURIComponent(r.email)}`;
     return {

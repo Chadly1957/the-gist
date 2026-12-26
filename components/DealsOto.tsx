@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { workspaceFetch } from "@/lib/workspace-client";
 import { WorkspaceAnchor } from "@/components/workspace/WorkspaceLink";
 
 // Post-signup one-time offer for The Gist Deals book.
@@ -17,11 +18,65 @@ export default function DealsOto({
   src: string;
 }) {
   const [dismissed, setDismissed] = useState(false);
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
   if (dismissed) return null;
 
   const href =
-    `/deals?src=${encodeURIComponent(src)}` +
+    `${plusLaunched ? "/plus" : "/deals"}?src=${encodeURIComponent(src)}` +
     (email ? `&email=${encodeURIComponent(email)}` : "");
+
+  if (plusLaunched) {
+    return (
+      <div className="mt-5 max-w-md rounded-2xl border-2 border-[#24726f] bg-white p-6 shadow-lg">
+        <p className="text-[11px] font-bold uppercase tracking-widest text-[#24726f] mb-2">
+          For new subscribers
+        </p>
+        <h3 className="text-xl font-extrabold text-gray-900 leading-tight mb-2">
+          Your town, plus a little more.
+        </h3>
+        <p className="text-sm text-gray-600 mb-5">
+          <strong className="text-gray-900">Gist Plus</strong> is the reader membership:
+          half-price Dinner Club, The Gist Deals book included, a quarterly goodie drop from
+          local makers, and your name in the newsletter as a supporter.
+        </p>
+        <ul className="space-y-2.5 text-sm mb-5">
+          {[
+            "Dinner Club registration for $7.50, about half price",
+            "Every local deal in the book, on your phone",
+            "A goodie drop from local makers, four times a year",
+          ].map((item) => (
+            <li key={item} className="flex gap-2.5 text-gray-700">
+              <span className="text-[#24726f] font-bold shrink-0">✓</span>
+              <span>{item}</span>
+            </li>
+          ))}
+        </ul>
+        <p className="text-sm text-gray-600 mb-4">
+          <strong className="text-gray-900 text-base">$10 a month</strong>, or $99 for the
+          founding year. Cancel monthly anytime.
+        </p>
+        <WorkspaceAnchor
+          href={href}
+          className="flex items-center justify-center gap-2 w-full bg-[#24726f] hover:bg-[#1b5a57] text-white font-bold px-5 py-3.5 rounded-xl text-[15px] transition-colors mb-2"
+        >
+          Join Gist Plus
+        </WorkspaceAnchor>
+        <button
+          type="button"
+          onClick={() => setDismissed(true)}
+          className="w-full text-center text-[13px] text-gray-400 hover:text-gray-600 underline underline-offset-2 transition-colors"
+        >
+          No thanks, I&apos;ll stick with the free newsletter
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="mt-5 max-w-md rounded-2xl border-2 border-green-600 bg-white p-6 shadow-lg">

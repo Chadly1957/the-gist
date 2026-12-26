@@ -34,6 +34,14 @@ function CityLandingPage() {
   const heroSrc = workspace.heroImageUrl ?? (brand === "effingham" ? "/hero-effingham.png" : "/hero-decatur.jpg");
   const heroAlt = workspace.heroImageUrl ? `${workspace.name} hero image` : brand === "effingham" ? "Effingham County Courthouse" : "Historic Decatur pavilion";
 
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
+
   useEffect(() => {
     workspaceFetch("/api/subscriber-count")
       .then((r) => r.json())
@@ -195,8 +203,8 @@ function CityLandingPage() {
             <Link href="/events" className="inline-flex items-center rounded-full border border-green-200 bg-white px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 transition-colors">
               Events
             </Link>
-            <Link href="/deals" className="inline-flex items-center rounded-full border border-green-200 bg-white px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 transition-colors">
-              Deals
+            <Link href={plusLaunched ? "/plus" : "/deals"} className="inline-flex items-center rounded-full border border-green-200 bg-white px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 transition-colors">
+              {plusLaunched ? "Gist Plus" : "Deals"}
             </Link>
             <Link href="/rewards" className="inline-flex items-center rounded-full border border-green-200 bg-white px-4 py-2 text-sm font-semibold text-green-800 hover:bg-green-50 transition-colors">
               Rewards
@@ -313,15 +321,15 @@ function CityLandingPage() {
                 <p className="text-sm text-gray-500 leading-relaxed mb-4">Concerts, markets, fundraisers, and everything worth leaving the house for.</p>
                 <p className="text-sm text-green-700 font-medium">Browse events →</p>
               </Link>
-              <Link href="/deals" className="group block bg-white rounded-2xl p-7 border border-gray-100 shadow-sm hover:border-green-200 hover:bg-green-50 transition-colors">
+              <Link href={plusLaunched ? "/plus" : "/deals"} className="group block bg-white rounded-2xl p-7 border border-gray-100 shadow-sm hover:border-green-200 hover:bg-green-50 transition-colors">
                 <div className="w-10 h-10 rounded-xl bg-green-50 text-green-700 flex items-center justify-center mb-5">
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                     <path strokeLinecap="round" strokeLinejoin="round" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                   </svg>
                 </div>
                 <h3 className="font-bold text-gray-900 mb-2 text-base group-hover:text-green-800 transition-colors">Save around {workspace.area}</h3>
-                <p className="text-sm text-gray-500 leading-relaxed mb-4">Local deals and discounts from {workspace.area} businesses, all in one book.</p>
-                <p className="text-sm text-green-700 font-medium">See the deals →</p>
+                <p className="text-sm text-gray-500 leading-relaxed mb-4">{plusLaunched ? "Half-price Dinner Club, local deals included, and a quarterly goodie drop from local makers." : `Local deals and discounts from ${workspace.area} businesses, all in one book.`}</p>
+                <p className="text-sm text-green-700 font-medium">{plusLaunched ? "Join Gist Plus →" : "See the deals →"}</p>
               </Link>
               <Link href="/partners" className="group block bg-white rounded-2xl p-7 border border-gray-100 shadow-sm hover:border-green-200 hover:bg-green-50 transition-colors">
                 <div className="w-10 h-10 rounded-xl bg-green-50 text-green-700 flex items-center justify-center mb-5">
@@ -352,7 +360,7 @@ function CityLandingPage() {
                     Your reading earns rewards.
                   </h2>
                   <p className="text-gray-500 leading-relaxed mb-4">
-                    Subscribers earn points for referring friends and shopping with {workspace.name}, then spend them on rewards. 100 points = $1, and 1,500 points gets you a free year of The Gist Deals.
+                    Subscribers earn points for referring friends and shopping with {workspace.name}, then spend them on rewards. 100 points = $1{plusLaunched ? ", and 1,500 points gets you a free year of Deals, or credit toward Gist Plus" : ", and 1,500 points gets you a free year of The Gist Deals"}.
                   </p>
                   <Link href="/rewards" className="text-sm font-semibold text-green-700 hover:underline">
                     How Rewards works →

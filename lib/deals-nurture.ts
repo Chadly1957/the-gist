@@ -3,6 +3,7 @@ import { getEmailClient, htmlToText } from "@/lib/email";
 import { getWorkspace, getWorkspaceUrl } from "@/lib/workspace";
 import { couponBookAccessWhere } from "@/lib/coupon-book";
 import { escapeHtml } from "@/lib/html";
+import { isPlusLaunched } from "@/lib/plus-server";
 
 // Post-signup Deals nurture sequence. New subscribers see the one-time offer
 // on the thank-you page; anyone who doesn't buy enters this 2-touch email
@@ -22,8 +23,10 @@ const SCHEDULE = [
 ];
 const ENROLL_WINDOW_HOURS = 24 * 8;
 
-function dealsLink(appUrl: string, touch: number, email: string): string {
-  return `${appUrl}/deals?src=nurture${touch}&email=${encodeURIComponent(email)}`;
+function dealsLink(appUrl: string, touch: number, email: string, plusLaunched: boolean): string {
+  return plusLaunched
+    ? `${appUrl}/plus?src=nurture${touch}&email=${encodeURIComponent(email)}`
+    : `${appUrl}/deals?src=nurture${touch}&email=${encodeURIComponent(email)}`;
 }
 
 function remindersOptOutLink(appUrl: string, workspaceId: string, email: string): string {
@@ -76,6 +79,7 @@ function buildTouch(
     area: string;
     newsletterName: string;
     link: string;
+    plusLaunched: boolean;
   }
 ): TouchContent {
   const greeting = "Hey there!";
@@ -87,6 +91,19 @@ function buildTouch(
   const p = (inner: string) =>
     `<p style="color: #4b5563; font-size: 14px; line-height: 1.6;">${inner}</p>`;
 
+  if (touch === 1 && opts.plusLaunched) {
+    return {
+      subject: "Quick reminder: Gist Plus",
+      html: wrap(`
+        ${p(greeting)}
+        ${p(`You joined <strong style="color: #111827;">${escapeHtml(opts.newsletterName)}</strong> a couple hours ago. Did you see Gist Plus?`)}
+        ${p(`Plus is the reader membership: <strong style="color: #111827;">half-price Dinner Club</strong>, <strong style="color: #111827;">The Gist Deals book included</strong>, a <strong style="color: #111827;">quarterly goodie drop</strong> from local makers, and your name in the newsletter as a supporter.`)}
+        ${p(`It is <strong style="color: #111827;">$10 a month</strong>, or $99 for the founding year. Coming to Dinner Club anyway? Plus plus dinner is $17.50, just $1.75 more than a regular seat.`)}
+        ${ctaHtml(opts.link, "Join Gist Plus")}
+        ${sign}`),
+    };
+  }
+
   if (touch === 1) {
     return {
       subject: "Quick reminder: The Gist Deals",
@@ -97,6 +114,19 @@ function buildTouch(
         ${p(`It&apos;s <strong style="color: #111827;">$15 a year</strong>. One grocery run usually covers it.`)}
         ${ctaHtml(opts.link, "Get the Book, $15 a year")}
         ${p(`You only see that offer right after you join, so I wanted to make sure you saw it.`)}
+        ${sign}`),
+    };
+  }
+
+  if (touch === 2 && opts.plusLaunched) {
+    return {
+      subject: "Is Gist Plus worth $10 a month?",
+      html: wrap(`
+        ${p(greeting)}
+        ${p(`Fair question. Here is how I think about it:`)}
+        ${p(`Dinner Club registration drops from $15.75 to <strong style="color: #111827;">$7.50</strong> for Plus members. The <strong style="color: #111827;">Deals book</strong> is included, every local deal in ${escapeHtml(opts.area)} on your phone. Four times a year a <strong style="color: #111827;">goodie drop</strong> from local makers lands in your mailbox, and your name runs in the newsletter as a supporter.`)}
+        ${p(`Come to dinner, use a deal now and then, open a goodie four times a year. That is Plus paying for itself while it helps build something local.`)}
+        ${ctaHtml(opts.link, "Join Gist Plus")}
         ${sign}`),
     };
   }
@@ -153,10 +183,12 @@ async function sendNurtureTouch(
   // human page.
   const unsubHeaderUrl = `${appUrl}/api/unsubscribe?r=${recipient.id}&email=${encodeURIComponent(subscriber.email)}`;
 
+  const plusLaunched = await isPlusLaunched(workspace.id);
   const content = buildTouch(touch, {
     area: workspace.area,
     newsletterName: workspace.name,
-    link: dealsLink(appUrl, touch, subscriber.email),
+    link: dealsLink(appUrl, touch, subscriber.email, plusLaunched),
+    plusLaunched,
   });
 
   const htmlBody =

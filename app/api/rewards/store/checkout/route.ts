@@ -19,6 +19,7 @@ import {
   fulfillPointsPaidDealsYear,
   fulfillPointsPaidProduct,
 } from "@/lib/rewards-store";
+import { isPlusLaunched } from "@/lib/plus-server";
 
 export const dynamic = "force-dynamic";
 
@@ -89,6 +90,12 @@ export async function POST(req: NextRequest) {
   let priceCents: number;
   let itemName: string;
   if (itemType === "deals") {
+    if (await isPlusLaunched(workspace.id)) {
+      return NextResponse.json(
+        { error: "Deals now comes with Gist Plus. Join Plus to get the book and everything with it.", plusUrl: "/plus" },
+        { status: 403 },
+      );
+    }
     const access = await getDealsAccess(basePrisma, workspace.id, email);
     if (access.isLifetime) {
       return NextResponse.json(
