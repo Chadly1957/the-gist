@@ -3,7 +3,7 @@ import { workspaceFetch, workspaceStorage } from "@/lib/workspace-client";
 
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 import { useEffect, useRef, useState } from "react";
-import { renderTemplate, getDealsBlockCopy, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { renderTemplate, getDealsBlockCopy, resolveDealsPlaceholders, PLUS_PITCH_COPY } from "@/lib/template-renderer";
 import { sampleWeatherSnapshot } from "@/lib/weather";
 import { blurbToHtml } from "@/lib/url";
 
@@ -39,6 +39,13 @@ function defaultSubject(name: string) {
 export default function ComposePage() {
   const { workspace } = useWorkspace();
   const [articles, setArticles] = useState<Article[]>([]);
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
   const [subject, setSubject] = useState(defaultSubject(workspace.name));
@@ -358,7 +365,7 @@ export default function ComposePage() {
           ...a,
           publishedAt: new Date(a.publishedAt),
         })),
-        undefined,
+        plusLaunched ? { plusSupporters: ["Sample Member", "Preview Name"] } : undefined,
         undefined,
         undefined,
         undefined,
@@ -369,9 +376,9 @@ export default function ComposePage() {
         undefined,
         preheader
       ),
-      // Preview shows the non-buyer pitch; the buyer variant is per-recipient at send time.
-      getDealsBlockCopy(blocks),
-      "{{APP_URL}}/deals?source=newsletter"
+      // Preview shows the non-member pitch; member and owner variants are per-recipient at send time.
+      plusLaunched ? PLUS_PITCH_COPY : getDealsBlockCopy(blocks),
+      plusLaunched ? "{{APP_URL}}/plus?source=newsletter" : "{{APP_URL}}/deals?source=newsletter"
     );
   }
 

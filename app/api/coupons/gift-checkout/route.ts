@@ -5,6 +5,7 @@ import {
   COUPON_BOOK_GIFT_STRIPE_KIND,
   couponBookPriceCents,
 } from "@/lib/coupon-book";
+import { isPlusLaunched } from "@/lib/plus-server";
 
 export const dynamic = "force-dynamic";
 
@@ -31,6 +32,14 @@ export async function POST(req: NextRequest) {
   }
 
   const workspace = await getWorkspace();
+  // Gist Plus launch: standalone Deals gifting retires in this city.
+  // Gift Plus is a later slice; nobody is charged here after launch.
+  if (await isPlusLaunched(workspace.id)) {
+    return NextResponse.json(
+      { error: "Deals gifting has moved into Gist Plus. Gift Plus is coming soon.", plusUrl: "/plus" },
+      { status: 403 },
+    );
+  }
   const amountCents = couponBookPriceCents();
 
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);

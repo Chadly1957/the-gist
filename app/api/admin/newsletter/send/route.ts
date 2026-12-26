@@ -16,6 +16,8 @@ import { signTrackingUrl } from "@/lib/tracking";
 import { blurbToHtml } from "@/lib/url";
 import { normalizePreheader } from "@/lib/preheader";
 import { loadIssuePlacements, insertPlacementBlocks, markPlacementsDelivered } from "@/lib/package-placements";
+import { isPlusLaunched, plusRollNames } from "@/lib/plus-server";
+import { PLUS_PITCH_COPY } from "@/lib/template-renderer";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = prisma as any;
@@ -71,7 +73,12 @@ export async function POST(req: NextRequest) {
 
   // Dual-purpose Deals block: buyers see an "Open Your Deals Book" portal
   // button, everyone else sees the buy-now pitch. Resolved per recipient below.
-  const dealsCopy = getDealsBlockCopy(blocks);
+  const sendWorkspace = await getWorkspace();
+  const plusLaunched = await isPlusLaunched(sendWorkspace.id);
+  // After Plus launch the non-member pitch is Plus, whatever the saved
+  // template block still says. Before launch, template copy rules.
+  const dealsCopy = plusLaunched ? PLUS_PITCH_COPY : getDealsBlockCopy(blocks);
+  const plusSupporters = plusLaunched ? await plusRollNames(sendWorkspace.id) : [];
 
   // Load settings first so we can use configured limits
   const allSettings = Object.fromEntries(
@@ -337,7 +344,7 @@ export async function POST(req: NextRequest) {
   const htmlBody = renderTemplate(
     blocks,
     articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-    { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder },
+    { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
     willSend ? { baseUrl: appUrl, sign: signTrackingUrl } : undefined,
     events,
     pollsMap,
@@ -386,7 +393,7 @@ export async function POST(req: NextRequest) {
     renderTemplate(
       blocks,
       articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-      { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder },
+      { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
       undefined,
       events,
       pollsMap,
@@ -401,7 +408,7 @@ export async function POST(req: NextRequest) {
       .replace(/\{\{PROFILE_URL\}\}/g, `${appUrl}/profile`)
       .replace(/\{\{APP_URL\}\}/g, appUrl),
     dealsCopy,
-    `${appUrl}/deals?source=newsletter`
+    plusLaunched ? `${appUrl}/plus?source=newsletter` : `${appUrl}/deals?source=newsletter`
   );
 
   // The send itself runs in the background (see /api/cron/newsletter-queue):

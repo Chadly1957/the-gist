@@ -125,7 +125,7 @@ export async function resolveProductSpotlightItems(
           name: m.title,
           tagline: m.question,
           priceCents: m.priceCents,
-          priceNote: "one time · Free with The Gist Deals",
+          priceNote: "one time · Free with The Gist Deals and Gist Plus",
           imageUrl: m.imageUrl,
           url: `${appUrl}/minis/${m.slug}`,
           soldOut: false,
@@ -134,16 +134,34 @@ export async function resolveProductSpotlightItems(
       }
     }
     if (wantsDeals) {
-      items.set("deals", {
-        name: "The Gist Deals",
-        tagline: "Every deal worth knowing about, in one little book on your phone.",
-        priceCents: COUPON_BOOK_PRICE_CENTS,
-        priceNote: "a year · cancel anytime",
-        imageUrl: null,
-        url: `${appUrl}/deals`,
-        soldOut: false,
-        remaining: null,
-      });
+      // After Plus launch in this city, a Deals spotlight pitches Plus:
+      // the book comes included, standalone Deals is closed to new buyers.
+      const { getWorkspace } = await import("./workspace");
+      const { isPlusLaunched } = await import("./plus-server");
+      const ws = await getWorkspace();
+      if (await isPlusLaunched(ws.id)) {
+        items.set("deals", {
+          name: "Gist Plus",
+          tagline: "Half-price Dinner Club, Deals included, a quarterly goodie drop, and your name in the newsletter.",
+          priceCents: 1000,
+          priceNote: "a month · or $99 for the founding year",
+          imageUrl: null,
+          url: `${appUrl}/plus?source=newsletter`,
+          soldOut: false,
+          remaining: null,
+        });
+      } else {
+        items.set("deals", {
+          name: "The Gist Deals",
+          tagline: "Every deal worth knowing about, in one little book on your phone.",
+          priceCents: COUPON_BOOK_PRICE_CENTS,
+          priceNote: "a year · cancel anytime",
+          imageUrl: null,
+          url: `${appUrl}/deals`,
+          soldOut: false,
+          remaining: null,
+        });
+      }
     }
   } catch {
     // Spotlight data unavailable — spotlight blocks render empty.

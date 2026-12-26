@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import SiteHeader from "@/components/SiteHeader";
 import { getWorkspace, getWorkspaceUrl } from "@/lib/workspace";
+import { isPlusLaunched } from "@/lib/plus-server";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +27,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function PolicyPage() {
   const ws = await getWorkspace();
+  const plusLaunched = await isPlusLaunched(ws.id);
 
   const sections: { heading: string; paragraphs: string[] }[] = [
     {
@@ -57,7 +59,14 @@ export default async function PolicyPage() {
     {
       heading: "Deals, products, and payments",
       paragraphs: [
-        "The Gist Deals is a paid digital deals book, $15 a year for new buyers. Readers who bought under our earlier lifetime offer keep lifetime access; we keep our promises. Payments are processed by Stripe; we never see or store your card number.",
+        plusLaunched
+          ? "Gist Plus is our reader membership: $10 a month, or $99 for the founding year. It includes The Gist Deals book, half-price Dinner Club registration with a rotating monthly member code, a quarterly goodie drop from local makers, and your name in the newsletter supporter roll unless you opt out. Monthly memberships can be cancelled anytime and run through the paid period. Annual founding memberships run the full year. Join by the 15th of a drop month (March, June, September, December) to be in that drop. Keep your mailing address current on your member page; a drop mailed to a wrong address on file cannot always be replaced."
+          : "The Gist Deals is a paid digital deals book, $15 a year for new buyers. Readers who bought under our earlier lifetime offer keep lifetime access; we keep our promises. Payments are processed by Stripe; we never see or store your card number.",
+        ...(plusLaunched
+          ? [
+              "Existing Deals owners keep their terms: lifetime access stays lifetime, and $15 a year memberships keep renewing at $15 a year. Upgrading to Plus credits remaining Deals time at $1.25 per full month, pauses the standalone renewal so nobody is double-billed, and restores remaining Deals days if Plus ends. Paid lifetime owners join Plus at $8 a month or $75 a year. Payments are processed by Stripe; we never see or store your card number.",
+            ]
+          : []),
         "Physical products, like games we sell, are offered as preorders with clear delivery timing before you pay.",
         "Events listed on this site are submitted by organizers and community members. Public submissions are reviewed before they appear; we list the details the organizer provided and link out to the source.",
       ],

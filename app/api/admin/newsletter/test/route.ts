@@ -5,7 +5,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
 import { getEmailClient, htmlToText } from "@/lib/email";
-import { renderTemplate, Block, SpotlightItem, PresentingSponsorItem, InArticleAdItem, EventItem, getDealsBlockCopy, DEALS_BUYER_COPY, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { renderTemplate, Block, SpotlightItem, PresentingSponsorItem, InArticleAdItem, EventItem, getDealsBlockCopy } from "@/lib/template-renderer";
+import { loadDealsVariantMaps, resolveDealsForRecipient } from "@/lib/plus-newsletter";
+import { plusRollNames } from "@/lib/plus-server";
 import { resolveProductSpotlightItems } from "@/lib/products";
 import { resolveGuideSpotlightItems } from "@/lib/minis";
 import { getActiveBoardPosts } from "@/lib/board";
@@ -127,15 +129,8 @@ export async function POST(req: NextRequest) {
   // Dual-purpose Deals block: show the buyer variant when the test address
   // belongs to a Deals buyer.
   const dealsCopy = getDealsBlockCopy(blocks);
-  let testBuyerToken: string | null = null;
-  if (blocks.some((b) => b.type === "deals_signup")) {
-    const purchases = await prisma.couponBookPurchase.findMany({
-      where: { active: true },
-      select: { email: true, magicToken: true },
-    });
-    testBuyerToken =
-      purchases.find((p) => p.email.toLowerCase() === testEmail.toLowerCase())?.magicToken ?? null;
-  }
+  const dealsMaps = await loadDealsVariantMaps(themeWs.id);
+  const plusSupporters = dealsMaps.launched ? await plusRollNames(themeWs.id) : [];
 
   // Fetch the weather snapshot at send time (if the template has a weather block).
   // Wrapped in try/catch so a weather API hiccup never blocks the test send.
@@ -184,11 +179,11 @@ export async function POST(req: NextRequest) {
   const placements = await loadIssuePlacements(date);
   blocks = insertPlacementBlocks(blocks, placements);
 
-  const htmlBody = resolveDealsPlaceholders(
+  const htmlBody = resolveDealsForRecipient(
     renderTemplate(
       blocks,
       articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-      { spotlights, presentingSponsor, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder },
+      { spotlights, presentingSponsor, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
       undefined,
       events,
       undefined,
@@ -204,8 +199,10 @@ export async function POST(req: NextRequest) {
       .replace(/\{\{APP_URL\}\}/g, appUrl)
       .replace(/REFCODEPLACEHOLDER/g, "preview")
       .replace(/EMAILPLACEHOLDER/g, "preview"),
-    testBuyerToken ? DEALS_BUYER_COPY : dealsCopy,
-    testBuyerToken ? `${appUrl}/deals?token=${testBuyerToken}` : `${appUrl}/deals?source=newsletter`
+    testEmail,
+    dealsCopy,
+    appUrl,
+    dealsMaps,
   );
 
   const emailClient = await getEmailClient(allSettings);

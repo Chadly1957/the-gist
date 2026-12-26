@@ -3,7 +3,7 @@ import { workspaceFetch } from "@/lib/workspace-client";
 
 import { useEffect, useState } from "react";
 import BlockEditor, { Block } from "@/components/admin/BlockEditor";
-import { renderTemplate, getDealsBlockCopy, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { renderTemplate, getDealsBlockCopy, resolveDealsPlaceholders, PLUS_PITCH_COPY } from "@/lib/template-renderer";
 import { sampleWeatherSnapshot } from "@/lib/weather";
 import { useWorkspace } from "@/components/workspace/WorkspaceProvider";
 
@@ -17,6 +17,13 @@ interface Template {
 export default function TemplatesPage() {
   const { workspace } = useWorkspace();
   const [templates, setTemplates] = useState<Template[]>([]);
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
   const [selected, setSelected] = useState<Template | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -124,7 +131,7 @@ export default function TemplatesPage() {
             publishedAt: new Date(),
           },
         ],
-        undefined,
+        plusLaunched ? { plusSupporters: ["Sample Member", "Preview Name"] } : undefined,
         undefined,
         undefined,
         undefined,
@@ -132,8 +139,8 @@ export default function TemplatesPage() {
         sampleWeatherSnapshot(),
         { primary: workspace.primaryColor, secondary: workspace.secondaryColor }
         ),
-        getDealsBlockCopy(selected.blocks),
-        "{{APP_URL}}/deals?source=newsletter"
+        plusLaunched ? PLUS_PITCH_COPY : getDealsBlockCopy(selected.blocks),
+        plusLaunched ? "{{APP_URL}}/plus?source=newsletter" : "{{APP_URL}}/deals?source=newsletter"
       )
     : "";
 

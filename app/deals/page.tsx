@@ -118,6 +118,7 @@ interface MiniAccess {
 }
 
 interface BookSubscription {
+  source?: string;
   isLifetime: boolean;
   status: string | null;
   accessUntil: string | null;
@@ -144,6 +145,18 @@ interface BookData {
   minis: MiniGuide[];
   access: MiniAccess;
   subscription?: BookSubscription;
+  plus?: {
+    launched: boolean;
+    isMember: boolean;
+    plan?: string | null;
+    status?: string | null;
+    currentPeriodEnd?: string | null;
+    cancelAtPeriodEnd?: boolean;
+    liferDiscount?: boolean;
+    monthlyCents?: number;
+    annualCents?: number;
+    prorateCreditCents?: number;
+  };
 }
 
 function cents(n: number) {
@@ -449,6 +462,58 @@ function formatAccessDate(iso: string | null | undefined): string | null {
   return d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 }
 
+// Gist Plus status / upgrade card for the Deals portal. Exact recognized
+// price and prorate credit come from the token-authenticated book API.
+function PlusCard({ book, token }: { book: BookData; token: string | null }) {
+  const plus = book.plus;
+  if (!plus?.launched) return null;
+  if (plus.isMember) {
+    const end = formatAccessDate(plus.currentPeriodEnd);
+    return (
+      <div className="bg-[#24726f] rounded-3xl shadow-sm p-5 mb-6 text-white">
+        <p className="font-bold">Gist Plus member</p>
+        <p className="text-sm text-teal-50 mt-1">
+          Your Deals book is included with Plus
+          {plus.plan === "annual" ? " for the founding year" : ""}.
+          {plus.cancelAtPeriodEnd && end
+            ? ` Membership ends ${end}. Any standalone Deals time you paused comes back then.`
+            : end
+              ? ` Next renewal ${end}.`
+              : ""}
+        </p>
+        {token && (
+          <a href={`/plus/manage?token=${encodeURIComponent(token)}`} className="inline-block mt-3 bg-white text-[#24726f] font-semibold rounded-xl px-4 py-2 text-sm">
+            Manage Plus, dinner code, and mailing address
+          </a>
+        )}
+      </div>
+    );
+  }
+  const monthly = plus.monthlyCents ?? 1000;
+  const annual = plus.annualCents ?? 9900;
+  const credit = plus.prorateCreditCents ?? 0;
+  return (
+    <div className="bg-teal-50 border border-teal-100 rounded-3xl shadow-sm p-5 mb-6">
+      <p className="font-bold text-stone-900">Upgrade to Gist Plus</p>
+      <p className="text-sm text-gray-600 mt-1">
+        Half-price Dinner Club ($7.50), this Deals book included, a quarterly goodie drop
+        from local makers, and your name in the newsletter. For you: {cents(monthly)} a
+        month, or {cents(annual)} for the founding year
+        {plus.liferDiscount ? ", at the lifetime-owner rate" : ""}.
+        {credit > 0
+          ? ` Your remaining Deals time credits ${cents(credit)} toward Plus, and your standalone renewal pauses so you are never double-billed.`
+          : " Your current Deals terms stay exactly as they are either way."}
+      </p>
+      <a
+        href={`/plus?email=${encodeURIComponent(book.email)}`}
+        className="inline-block mt-3 bg-[#24726f] text-white font-semibold rounded-xl px-4 py-2 text-sm"
+      >
+        Join Plus, {cents(monthly)} a month
+      </a>
+    </div>
+  );
+}
+
 // Plan status for Deals owners (annual billing, 2026-10-29). Lifetime rows
 // are grandfathered and just say so. Stripe-backed annual rows can cancel
 // or resume renewal right here; prepaid gift years show their end date.
@@ -488,6 +553,9 @@ function SubscriptionCard({
     setBusy(false);
   }
 
+  if (plan.source === "plus") {
+    return null;
+  }
   if (plan.isLifetime) {
     return (
       <div className="bg-white rounded-3xl border border-stone-100 shadow-sm p-5 mb-6">
@@ -526,7 +594,7 @@ function SubscriptionCard({
 
 // Renewal card for a lapsed annual owner (book API returns the stripped
 // portal shape with access.expired set).
-function RenewCard({ email, accessUntil }: { email: string; accessUntil?: string | null }) {
+function RenewCard({ email, accessUntil, plusLaunched }: { email: string; accessUntil?: string | null; plusLaunched?: boolean }) {
   const [buying, setBuying] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const dateLabel = formatAccessDate(accessUntil);
@@ -546,6 +614,30 @@ function RenewCard({ email, accessUntil }: { email: string; accessUntil?: string
       setError(e instanceof Error ? e.message : "Checkout failed.");
       setBuying(false);
     }
+  }
+  if (plusLaunched) {
+    return (
+      <div className="bg-teal-50 border border-teal-100 rounded-3xl shadow-sm p-5">
+        <p className="font-bold text-stone-900">Your Deals year has ended</p>
+        <p className="text-sm text-gray-600 mt-1">
+          {dateLabel ? `Your access ran through ${dateLabel}. ` : ""}Deals now comes with
+          Gist Plus, along with half-price Dinner Club and a quarterly goodie drop. As a
+          past Deals owner you can also renew standalone for $15 a year below.
+        </p>
+        <a href={`/plus?email=${encodeURIComponent(email)}`} className="inline-block mt-3 bg-[#24726f] text-white font-semibold rounded-xl px-4 py-2 text-sm">
+          Join Gist Plus, $10 a month
+        </a>
+        <button
+          type="button"
+          onClick={renew}
+          disabled={buying}
+          className="block mt-3 text-sm text-gray-600 underline disabled:opacity-50"
+        >
+          {buying ? "Starting checkout…" : "Renew standalone Deals, $15 a year"}
+        </button>
+        {error && <p className="text-red-600 text-sm mt-2">{error}</p>}
+      </div>
+    );
   }
   return (
     <div className="bg-green-50 border border-green-100 rounded-3xl shadow-sm p-5">
@@ -750,6 +842,13 @@ function DealsPageInner() {
   const [formError, setFormError] = useState<string | null>(null);
   const [preview, setPreview] = useState<OutboundLink | null>(null);
   const [adminPreview, setAdminPreview] = useState<"idle" | "loading" | "ok" | "failed">("idle");
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
 
   const priceCents = COUPON_BOOK_PRICE_CENTS;
 
@@ -878,6 +977,8 @@ function DealsPageInner() {
               <p className="text-stone-500 text-sm mt-1">{adminPreview === "ok" ? "Admin preview · owner view" : book.email}</p>
             </div>
 
+            <PlusCard book={book} token={token} />
+
             {/* Plan status (annual owners + grandfathered lifetime rows) */}
             {isDealsOwner && book.subscription && (
               <SubscriptionCard
@@ -889,7 +990,7 @@ function DealsPageInner() {
             {/* Renewal card (lapsed annual owners) */}
             {book.access.expired && (
               <div className="mb-6">
-                <RenewCard email={book.email} accessUntil={book.access.accessUntil} />
+                <RenewCard email={book.email} accessUntil={book.access.accessUntil} plusLaunched={book.plus?.launched} />
               </div>
             )}
 
@@ -1109,14 +1210,27 @@ function DealsPageInner() {
           Every deal worth knowing about, in one little book on your phone.
         </p>
         <div className="mt-5">
-          <a
-            href="#get-the-book"
-            className="inline-block bg-green-700 text-white text-sm font-bold px-5 py-2.5 rounded-full"
-          >
-            $15 a year — cancel anytime
-          </a>
+          {plusLaunched ? (
+            <a
+              href="/plus"
+              className="inline-block bg-[#24726f] text-white text-sm font-bold px-5 py-2.5 rounded-full"
+            >
+              Now included with Gist Plus, $10 a month
+            </a>
+          ) : (
+            <a
+              href="#get-the-book"
+              className="inline-block bg-green-700 text-white text-sm font-bold px-5 py-2.5 rounded-full"
+            >
+              $15 a year, cancel anytime
+            </a>
+          )}
         </div>
-        <p className="text-xs text-gray-400 mt-2">New deals every Monday. Every guide included.</p>
+        <p className="text-xs text-gray-400 mt-2">
+          {plusLaunched
+            ? "Plus also gets half-price Dinner Club and a quarterly goodie drop. Existing Deals owners keep their terms."
+            : "New deals every Monday. Every guide included."}
+        </p>
       </div>
 
       {/* Preview */}
@@ -1165,7 +1279,7 @@ function DealsPageInner() {
         <h2 className="font-bold text-xl text-stone-900 text-center mb-5">How it works</h2>
         <ol className="space-y-3">
           {[
-            { n: "1", t: "Buy the book", d: "$15 a year. New deals land every Monday, and every guide is included." },
+            { n: "1", t: plusLaunched ? "Join Gist Plus" : "Buy the book", d: plusLaunched ? "$10 a month, or $99 for the founding year. The book is included, and new deals land every Monday." : "$15 a year. New deals land every Monday, and every guide is included." },
             { n: "2", t: "Get your personal link", d: "We email it to you. It works on any phone, no app to install." },
             { n: "3", t: "Save money", d: "Tap a deal to shop it online, or show a QR code at a local business." },
           ].map((s) => (
@@ -1185,8 +1299,12 @@ function DealsPageInner() {
       {/* Buy box */}
       <section id="get-the-book" className="max-w-md mx-auto px-4 pb-8 scroll-mt-6">
         <div className="bg-white rounded-3xl shadow-sm border border-stone-100 p-6">
-          <h2 className="text-xl font-bold text-stone-900 mb-1">Get the Book</h2>
-          <p className="text-sm text-gray-500 mb-5">$15 a year. Renews yearly, cancel anytime.</p>
+          <h2 className="text-xl font-bold text-stone-900 mb-1">{plusLaunched ? "Get it with Gist Plus" : "Get the Book"}</h2>
+          <p className="text-sm text-gray-500 mb-5">
+            {plusLaunched
+              ? "Deals comes included with Plus, $10 a month or $99 for the founding year, plus half-price Dinner Club and a quarterly goodie drop. Existing Deals owners keep their $15 a year or lifetime terms, and remaining time credits toward Plus."
+              : "$15 a year. Renews yearly, cancel anytime."}
+          </p>
           {formError && <div className="bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 mb-4 text-sm">{formError}</div>}
           {linkSent && <div className="bg-green-50 border border-green-200 text-green-700 rounded-lg p-3 mb-4 text-sm">{linkSent}</div>}
           {emailFromLink ? (
@@ -1215,13 +1333,23 @@ function DealsPageInner() {
               />
             </>
           )}
-          <button
-            onClick={buy}
-            disabled={buying || !email.includes("@")}
-            className="w-full py-3 rounded-xl bg-green-700 text-white font-bold disabled:opacity-50 mb-3"
-          >
-            {buying ? "Starting checkout…" : `Get the Book — ${cents(priceCents)} a year`}
-          </button>
+          {plusLaunched ? (
+            <a
+              href={`/plus${email.includes("@") ? `?email=${encodeURIComponent(email)}` : ""}`}
+              className="block text-center w-full py-3 rounded-xl bg-[#24726f] text-white font-bold mb-3"
+            >
+              Join Gist Plus, $10 a month
+            </a>
+          ) : (
+            <button
+              onClick={buy}
+              disabled={buying || !email.includes("@")}
+              className="w-full py-3 rounded-xl bg-green-700 text-white font-bold disabled:opacity-50 mb-3"
+            >
+              {buying ? "Starting checkout…" : `Get the Book, ${cents(priceCents)} a year`}
+            </button>
+          )}
+          {!plusLaunched && (
           <div className="bg-green-50 border border-green-200 rounded-xl p-3.5 mb-3">
             <p className="text-[13px] font-bold text-green-900 mb-0.5">🛡️ The One-Deal Promise</p>
             <p className="text-xs text-green-800 leading-relaxed">
@@ -1229,15 +1357,18 @@ function DealsPageInner() {
               I&apos;ll refund every cent. You keep the book.
             </p>
           </div>
+          )}
           <button onClick={resendLink} className="w-full py-2 text-sm text-gray-600 underline">
             Already bought one? Email me my link
           </button>
-          <p className="text-center text-sm text-gray-500 mt-2">
-            Buying for someone else?{" "}
-            <a href="/deals/gift" className="text-green-700 font-semibold underline">
-              Gift the book 🎁
-            </a>
-          </p>
+          {!plusLaunched && (
+            <p className="text-center text-sm text-gray-500 mt-2">
+              Buying for someone else?{" "}
+              <a href="/deals/gift" className="text-green-700 font-semibold underline">
+                Gift the book 🎁
+              </a>
+            </p>
+          )}
         </div>
       </section>
 

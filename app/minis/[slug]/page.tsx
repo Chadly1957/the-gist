@@ -34,6 +34,13 @@ function MiniPageInner({ slug }: { slug: string }) {
   const [upgrading, setUpgrading] = useState(false);
   const [linkSent, setLinkSent] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
 
   useEffect(() => {
     workspaceFetch(`/api/minis/${slug}`)
@@ -257,7 +264,23 @@ function MiniPageInner({ slug }: { slug: string }) {
                     >
                       {buying ? "Starting checkout…" : "Get the guide — $5, one time"}
                     </button>
-                    {gate === "owns_other" && upgradePriceCents != null && (
+                    {gate === "owns_other" && plusLaunched && (
+                      <div className="mt-4 bg-teal-50 border border-teal-100 rounded-2xl p-4">
+                        <p className="font-bold text-sm text-stone-900">Already have a guide?</p>
+                        <p className="text-sm text-gray-600 mt-1">
+                          Gist Plus includes the full Deals book, every coupon, every weekly
+                          deal, and every future guide, plus half-price Dinner Club and a
+                          quarterly goodie drop, for $10 a month.
+                        </p>
+                        <a
+                          href={`/plus?email=${encodeURIComponent(email)}`}
+                          className="mt-3 inline-block bg-[#24726f] text-white font-semibold rounded-xl px-4 py-2 text-sm"
+                        >
+                          Join Gist Plus
+                        </a>
+                      </div>
+                    )}
+                    {gate === "owns_other" && !plusLaunched && upgradePriceCents != null && (
                       <div className="mt-4 bg-green-50 border border-green-100 rounded-2xl p-4">
                         <p className="font-bold text-sm text-stone-900">Already have a guide?</p>
                         <p className="text-sm text-gray-600 mt-1">
@@ -281,7 +304,7 @@ function MiniPageInner({ slug }: { slug: string }) {
                 {formError && <p className="text-red-600 text-sm mt-3">{formError}</p>}
                 <p className="text-gray-400 text-xs mt-4">
                   One-time purchase, yours for life. Guides are included free with the full
-                  Deals book.
+                  Deals book{plusLaunched ? " and with Gist Plus" : ""}.
                 </p>
               </section>
             </>

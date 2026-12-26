@@ -839,15 +839,25 @@ export async function ensureDealsYearCatalogItem(
   workspaceId: string
 ) {
   const config = await getRewardConfig(db, workspaceId);
+  // Gist Plus launch: the reward still grants a prepaid Deals year, which
+  // prorates into Plus at $1.25 per full month remaining like any annual
+  // row. Copy says so plainly once Plus is live in this city.
+  const { isPlusLaunched } = await import("@/lib/plus-server");
+  const launched = await isPlusLaunched(workspaceId);
+  const title = launched
+    ? "Free Year of Deals, or Credit Toward Plus"
+    : "Free Year of The Gist Deals";
+  const description = launched
+    ? "A full year of The Gist Deals, on us. Join Gist Plus later and your remaining time credits toward Plus."
+    : "A full year of The Gist Deals, on us: every local deal in the book, no card required.";
   return db.rewardCatalogItem.upsert({
     where: { workspaceId_key: { workspaceId, key: DEALS_FREE_YEAR_KEY } },
-    update: {},
+    update: { title, description },
     create: {
       workspaceId,
       key: DEALS_FREE_YEAR_KEY,
-      title: "Free Year of The Gist Deals",
-      description:
-        "A full year of The Gist Deals, on us: every local deal in the book, no card required.",
+      title,
+      description,
       costPoints: config.dealsYearCostPoints,
       kind: "deals_year",
       active: true,
@@ -1031,6 +1041,7 @@ export async function redeemCatalogItem(
           active: true,
           isLifetime: false,
           accessUntil,
+          source: "rewards",
         },
       });
       return {

@@ -4,6 +4,7 @@ import {
   couponBookPriceCents,
   couponBookPurchaseHasAccess,
 } from "@/lib/coupon-book";
+import { isPlusLaunched } from "@/lib/plus-server";
 import {
   RewardsError,
   debitPointsForCheckout,
@@ -71,7 +72,10 @@ export async function listStorefrontItems(
   const paidById: Record<string, number> = {};
   for (const row of paidCounts) paidById[row.productId] = row._count._all;
 
-  const items: StorefrontItem[] = [
+  // Gist Plus launch: Deals leaves the storefront in this city. It comes
+  // with Plus now; existing owners keep and renew their book as before.
+  const plusLaunched = await isPlusLaunched(workspaceId);
+  const items: StorefrontItem[] = plusLaunched ? [] : [
     {
       type: "deals",
       productId: null,

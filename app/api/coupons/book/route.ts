@@ -7,6 +7,8 @@ import { getGasPrices } from "@/lib/deals/gas";
 import { intervalStart, isRefreshInterval } from "@/lib/coupons/intervals";
 import { couponBookPurchaseHasAccess } from "@/lib/coupon-book";
 import { ensureSeedMinis } from "@/lib/minis";
+import { isPlusLaunched, recognizePlusBuyer } from "@/lib/plus-server";
+import { PLUS_PRICES_CENTS } from "@/lib/plus";
 
 export const dynamic = "force-dynamic";
 
@@ -18,6 +20,30 @@ export async function GET(req: NextRequest) {
 
   const workspace = await getWorkspace();
   await ensureSeedMinis(workspace.id, workspace.slug);
+  const plusLaunched = await isPlusLaunched(workspace.id);
+  // Token-authenticated, so exact recognized Plus pricing is safe to show.
+  async function plusPayload(email: string) {
+    if (!plusLaunched) return { launched: false, isMember: false };
+    const [recognition, membership] = await Promise.all([
+      recognizePlusBuyer(workspace.id, email),
+      basePrisma.plusMembership.findUnique({
+        where: { workspaceId_email: { workspaceId: workspace.id, email: email.trim().toLowerCase() } },
+        select: { plan: true, subscriptionStatus: true, currentPeriodEnd: true, cancelAtPeriodEnd: true },
+      }),
+    ]);
+    return {
+      launched: true,
+      isMember: recognition.alreadyPlusActive,
+      plan: membership?.plan ?? null,
+      status: membership?.subscriptionStatus ?? null,
+      currentPeriodEnd: membership?.currentPeriodEnd ? membership.currentPeriodEnd.toISOString() : null,
+      cancelAtPeriodEnd: membership?.cancelAtPeriodEnd ?? false,
+      liferDiscount: recognition.liferDiscount,
+      monthlyCents: recognition.liferDiscount ? PLUS_PRICES_CENTS.monthlyLifer : PLUS_PRICES_CENTS.monthly,
+      annualCents: recognition.liferDiscount ? PLUS_PRICES_CENTS.annualLifer : PLUS_PRICES_CENTS.annual,
+      prorateCreditCents: recognition.prorateCreditCents,
+    };
+  }
   const purchaseSelect = {
     id: true,
     email: true,
@@ -28,6 +54,7 @@ export async function GET(req: NextRequest) {
     subscriptionStatus: true,
     cancelAtPeriodEnd: true,
     stripeSubscriptionId: true,
+    source: true,
   } as const;
   type PurchaseRow = {
     id: string;
@@ -39,6 +66,7 @@ export async function GET(req: NextRequest) {
     subscriptionStatus: string | null;
     cancelAtPeriodEnd: boolean;
     stripeSubscriptionId: string | null;
+    source: string;
   };
 
   // The stripped portal: owned guides, no book content. Guide-only owners
@@ -74,10 +102,11 @@ export async function GET(req: NextRequest) {
       coupons: [],
       deals: { topPicks: [], retailers: [], weekLabel: "" },
       minis,
+      plus: await plusPayload(email),
       access: {
         hasDeals: false,
         ownedMiniSlugs: minis.map((m) => m.slug),
-        upgradePriceCents: lapsed ? null : 1000,
+        upgradePriceCents: lapsed || plusLaunched ? null : 1000,
         ...(lapsed
           ? {
               expired: true,
@@ -214,7 +243,9 @@ export async function GET(req: NextRequest) {
     // Plan state for the portal's subscription card: lifetime rows are
     // grandfathered (nothing to manage); annual rows show their
     // paid-through date, and Stripe-backed ones can cancel/resume.
+    plus: await plusPayload(purchase.email),
     subscription: {
+      source: purchase.source,
       isLifetime: purchase.isLifetime,
       status: purchase.subscriptionStatus,
       accessUntil: purchase.accessUntil ? purchase.accessUntil.toISOString() : null,

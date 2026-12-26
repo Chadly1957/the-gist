@@ -67,6 +67,7 @@ model Workspace {
   pollVoteRows                PollVote[]
   tipRows                     Tip[]
   couponBookPurchaseRows      CouponBookPurchase[]
+  plusMembershipRows          PlusMembership[]
   couponRows                  Coupon[]
   couponRedemptionRows        CouponRedemption[]
   retailerRows                Retailer[]
@@ -1217,11 +1218,74 @@ model CouponBookPurchase {
   // Weekly deals digest: buyers get the fresh book in their inbox every week
   // unless they opt out (footer link in each digest).
   digestOptOut    Boolean            @default(false)
+  // Gist Plus (Dec 22, 2026): where this Deals row came from. "purchase" is
+  // every pre-Plus row (paid, gift, comp, rewards). "plus" rows are granted
+  // by an active PlusMembership and track its paid-through date in
+  // accessUntil, so the one access rule above covers Plus with no fork.
+  source          String             @default("purchase")
+  // Admin flag: comped lifetime rows Chad excludes from the $8/$75 Plus
+  // lifer price (paid lifers only, Chad Dec 22, 2026). Default false;
+  // Chad flags comps in Admin > Plus. Never set automatically.
+  liferPricingExcluded Boolean       @default(false)
   createdAt       DateTime           @default(now())
   redemptions     CouponRedemption[]
 
   @@unique([id, workspaceId])
   @@index([workspaceId, email])
+  @@index([workspaceId])
+}
+
+// Gist Plus membership (Dec 22, 2026). One row per reader per city.
+// Plus bundles Deals access, half-price Dinner Club via a rotating monthly
+// code Chad emails members, a quarterly goodie drop, and a name roll in
+// every issue. Grandfathered CouponBookPurchase rows are never mutated by
+// Plus except the recorded pause on upgrade: dealsPausedDaysRemaining holds
+// the member's remaining standalone Deals days while Plus is active, and
+// they are restored to that row's accessUntil if Plus ends.
+model PlusMembership {
+  workspaceId     String    @default("decatur")
+  workspace       Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  id              String    @id @default(cuid())
+  email           String
+  // Name as printed in the supporter roll, collected at signup. Null falls
+  // back to the subscriber first name. Never an email address.
+  displayName     String?
+  nameOptOut      Boolean   @default(false)
+  // "monthly" or "annual".
+  plan            String    @default("monthly")
+  // Founding is a price window, not a seat cap (Chad Dec 22, 2026).
+  founding        Boolean   @default(true)
+  // Paid lifetime Deals owners pay $8/month or $75/year. Comped lifers are
+  // excluded via CouponBookPurchase.liferPricingExcluded.
+  liferDiscount   Boolean   @default(false)
+  // Prorate credit granted at upgrade ($1.25 per full month of standalone
+  // Deals remaining), applied as Stripe customer balance so excess carries
+  // to the next invoice.
+  prorateCreditCents Int    @default(0)
+  stripeCustomerId     String?
+  stripeSubscriptionId String? @unique
+  stripeSessionId      String? @unique
+  subscriptionStatus   String?
+  currentPeriodEnd     DateTime?
+  cancelAtPeriodEnd    Boolean @default(false)
+  // Standalone Deals row paused at upgrade, and its remaining days.
+  pausedDealsPurchaseId   String?
+  dealsPausedDaysRemaining Int?
+  // The Plus-granted CouponBookPurchase row (source = "plus").
+  plusDealsPurchaseId     String?
+  // Goodie drop shipping address, collected after payment.
+  shipName        String?
+  shipLine1       String?
+  shipLine2       String?
+  shipCity        String?
+  shipState       String?
+  shipZip         String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([workspaceId, email])
+  @@unique([id, workspaceId])
+  @@index([workspaceId, subscriptionStatus])
   @@index([workspaceId])
 }
 
