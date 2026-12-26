@@ -4,6 +4,7 @@ import WorkspaceText from "@/components/workspace/WorkspaceText";
 import { getWorkspace } from "@/lib/workspace";
 import { getActiveBoardPosts, boardCategoryLabel } from "@/lib/board";
 import { BOARD_INTENTS } from "@/lib/board-constants";
+import { signTrackingUrl } from "@/lib/tracking";
 
 export const dynamic = "force-dynamic";
 
@@ -89,7 +90,7 @@ export default async function BoardPage() {
                 )}
                 {p.linkUrl && (
                   <a
-                    href={p.linkUrl}
+                    href={`/api/track/click?${new URLSearchParams({ u: p.linkUrl, t: "board_page", l: p.title, b: p.id, s: signTrackingUrl(p.linkUrl) }).toString()}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="inline-block mt-3 text-sm font-semibold text-green-700 hover:underline"

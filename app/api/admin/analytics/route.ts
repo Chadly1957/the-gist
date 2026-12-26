@@ -78,7 +78,7 @@ export async function GET() {
     // Sponsor clicks map
     const sponsorMap = new Map<string, { type: string; label: string; clicks: number }>();
     for (const c of sponsorClicks) {
-      if (c.newsletterRecipient.newsletterSendId !== send.id) continue;
+      if (c.newsletterRecipient?.newsletterSendId !== send.id) continue;
       const key = `${c.linkType}:${c.label || "Unknown"}`;
       const existing = sponsorMap.get(key);
       if (existing) existing.clicks++;
@@ -90,7 +90,7 @@ export async function GET() {
     // Article clicks map
     const articleMap = new Map<string, { label: string; url: string; clicks: number }>();
     for (const c of articleClicks) {
-      if (c.newsletterRecipient.newsletterSendId !== send.id) continue;
+      if (c.newsletterRecipient?.newsletterSendId !== send.id) continue;
       const key = c.url || c.label || "Unknown";
       const existing = articleMap.get(key);
       if (existing) existing.clicks++;

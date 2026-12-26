@@ -41,7 +41,32 @@ export async function GET() {
     where: { id: session.sub },
     select: { email: true },
   });
-  return NextResponse.json({ posts, adminEmail: admin?.email ?? null });
+  // Link clicks per post, split newsletter vs Board page. New clicks carry
+  // boardPostId; newsletter board clicks recorded before Dec 26, 2026 have
+  // no post id and are matched by label (title) + url. Board page clicks
+  // only exist from that date, when this tracking shipped.
+  const clickRows = await prisma.linkClick.groupBy({
+    by: ["boardPostId", "linkType", "label", "url"],
+    where: {
+      workspaceId: workspace.id,
+      linkType: { in: ["board", "board_page"] },
+    },
+    _count: { _all: true },
+  });
+  const withClicks = posts.map((p) => {
+    let newsletterClicks = 0;
+    let boardPageClicks = 0;
+    for (const row of clickRows) {
+      const mine =
+        row.boardPostId === p.id ||
+        (!row.boardPostId && row.label === p.title && p.linkUrl !== null && row.url === p.linkUrl);
+      if (!mine) continue;
+      if (row.linkType === "board_page") boardPageClicks += row._count._all;
+      else newsletterClicks += row._count._all;
+    }
+    return { ...p, newsletterClicks, boardPageClicks, linkClicks: newsletterClicks + boardPageClicks };
+  });
+  return NextResponse.json({ posts: withClicks, adminEmail: admin?.email ?? null });
 }
 
 // PATCH /api/admin/board { id, action: "approve" | "reject" | "reup" | "expire" | "edit" }

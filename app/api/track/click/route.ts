@@ -4,9 +4,15 @@ import { verifyTrackingUrl } from "@/lib/tracking";
 
 export const dynamic = "force-dynamic";
 
+// Tracked redirect for newsletter links (r = recipient) and public Board
+// page listing links (b = board post, no recipient). The destination is
+// HMAC-signed at render time, so this cannot be used as an open redirect.
+// Board clicks carry the post id so Admin > Board can report clicks per
+// listing, split newsletter (t=board) vs Board page (t=board_page).
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const recipientId = searchParams.get("r");
+  const boardPostId = searchParams.get("b");
   const target = searchParams.get("u");
   const type = searchParams.get("t") || "other";
   const label = searchParams.get("l");
@@ -16,19 +22,47 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Invalid tracking link" }, { status: 400 });
   }
 
-  if (recipientId) {
+  if (recipientId || boardPostId) {
     try {
-      await Promise.all([
-        prisma.newsletterRecipient.update({
+      // Workspace comes from the recipient or the board post, never the
+      // query string, so Effingham clicks are not filed under Decatur.
+      let workspaceId = "decatur";
+      if (boardPostId) {
+        const post = await prisma.boardPost.findUnique({
+          where: { id: boardPostId },
+          select: { workspaceId: true },
+        });
+        if (post) workspaceId = post.workspaceId;
+      } else if (recipientId) {
+        const recipient = await prisma.newsletterRecipient.findUnique({
           where: { id: recipientId },
-          data: { clickCount: { increment: 1 }, clickedAt: new Date() },
-        }),
+          select: { workspaceId: true },
+        });
+        if (recipient) workspaceId = recipient.workspaceId;
+      }
+      const writes: Promise<unknown>[] = [
         prisma.linkClick.create({
-          data: { newsletterRecipientId: recipientId, url: target, linkType: type, label },
+          data: {
+            workspaceId,
+            newsletterRecipientId: recipientId || null,
+            boardPostId: boardPostId || null,
+            url: target,
+            linkType: type,
+            label,
+          },
         }),
-      ]);
+      ];
+      if (recipientId) {
+        writes.push(
+          prisma.newsletterRecipient.update({
+            where: { id: recipientId },
+            data: { clickCount: { increment: 1 }, clickedAt: new Date() },
+          })
+        );
+      }
+      await Promise.all(writes);
     } catch {
-      // Unknown recipient (e.g. stale link) — still honor the redirect.
+      // Unknown recipient/post (e.g. stale link) — still honor the redirect.
     }
   }
 

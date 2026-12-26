@@ -21,6 +21,9 @@ interface BoardPostRow {
   approvedAt: string | null;
   expiresAt: string | null;
   createdAt: string;
+  linkClicks?: number;
+  newsletterClicks?: number;
+  boardPageClicks?: number;
 }
 
 const STATUS_COLORS: Record<string, string> = {
@@ -174,6 +177,12 @@ export default function BoardAdminPage() {
                 {` · Paid $${(p.amountCents / 100).toFixed(0)} · ${boardRunWeeksLabel(p.runWeeks || 1)} run`}
                 {p.linkUrl ? ` · ${p.linkUrl}` : ""}
                 {p.contactInfo ? ` · Contact: ${p.contactInfo}` : ""}
+              </p>
+              <p className="text-xs text-gray-700 font-semibold mt-2">
+                Link clicks: {p.linkClicks ?? 0}
+                <span className="font-normal text-gray-500">
+                  {` (${p.newsletterClicks ?? 0} newsletter · ${p.boardPageClicks ?? 0} board page)`}
+                </span>
               </p>
               <p className="text-xs text-gray-400 mt-1">
                 Submitted {fmt(p.createdAt)}
