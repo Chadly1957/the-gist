@@ -197,7 +197,8 @@ function trackedUrl(
   tracking: TrackingConfig | undefined,
   url: string,
   type: string,
-  label?: string
+  label?: string,
+  boardPostId?: string
 ): string {
   if (!tracking || !url) return url;
   const params = new URLSearchParams({
@@ -207,6 +208,7 @@ function trackedUrl(
     s: tracking.sign(url),
   });
   if (label) params.set("l", label);
+  if (boardPostId) params.set("b", boardPostId);
   return `${tracking.baseUrl}/api/track/click?${params.toString()}`;
 }
 
@@ -371,7 +373,7 @@ function renderBoard(items: BoardItem[], tracking?: TrackingConfig): string {
     const byline = p.displayName ? `<div style="font-size:12px;color:#9ca3af;font-family:sans-serif;margin-top:6px;">Posted by ${escapeHtml(p.displayName)}</div>` : "";
     const contact = p.contactInfo ? `<div style="font-size:12px;color:#6b7280;font-family:sans-serif;margin-top:4px;">Contact: ${escapeHtml(p.contactInfo)}</div>` : "";
     const link = p.linkUrl
-      ? `<a href="${trackedUrl(tracking, p.linkUrl, "board", p.title)}" style="display:inline-block;margin-top:8px;background:#166534;color:#ffffff;padding:6px 12px;border-radius:4px;text-decoration:none;font-size:12px;font-family:sans-serif;font-weight:600;">View →</a>`
+      ? `<a href="${trackedUrl(tracking, p.linkUrl, "board", p.title, p.id)}" style="display:inline-block;margin-top:8px;background:#166534;color:#ffffff;padding:6px 12px;border-radius:4px;text-decoration:none;font-size:12px;font-family:sans-serif;font-weight:600;">View →</a>`
       : "";
     return `
     <div style="border:1px solid #e5e7eb;border-radius:8px;padding:14px;margin-bottom:12px;">

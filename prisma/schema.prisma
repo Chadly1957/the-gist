@@ -254,15 +254,22 @@ model LinkClick {
   workspaceId           String              @default("decatur")
   workspace             Workspace           @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
   id                    String              @id @default(cuid())
-  newsletterRecipientId String
-  newsletterRecipient   NewsletterRecipient @relation(fields: [newsletterRecipientId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  // Null for clicks with no newsletter recipient (public Board page).
+  newsletterRecipientId String?
+  newsletterRecipient   NewsletterRecipient? @relation(fields: [newsletterRecipientId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
+  // Set for Gist Board listing clicks (newsletter and Board page) so admin
+  // can report clicks per post. Plain id, no FK: click history outlives
+  // a deleted post row. Legacy newsletter board clicks predate this column
+  // and are matched in admin by label + url.
+  boardPostId           String?
   url                   String
-  linkType              String // article | button | spotlight | presenting_sponsor | in_article_ad
+  linkType              String // article | button | spotlight | presenting_sponsor | in_article_ad | board | board_page
   label                 String?
   createdAt             DateTime            @default(now())
 
   @@unique([id, workspaceId])
   @@index([newsletterRecipientId])
+  @@index([boardPostId])
   @@index([workspaceId])
 }
 
