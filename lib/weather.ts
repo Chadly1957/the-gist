@@ -10,6 +10,22 @@ export interface WeatherHour {
   precipChance: number; // 0-100
 }
 
+// Header GIF bucket (Chad Dec 27, 2026): which animated header ships.
+// Thunderstorm counts as rain, fog as cloudy. Wind is an override, not a
+// condition: 20+ mph with no precipitation wins over sun/cloudy, but
+// precipitation always beats wind.
+export type WeatherBucket = "sun" | "cloudy" | "rain" | "snow" | "wind";
+
+export function weatherBucket(code: number, windMph: number): WeatherBucket {
+  if (code >= 51 && code <= 57) return "rain"; // drizzle
+  if ((code >= 61 && code <= 67) || (code >= 80 && code <= 82)) return "rain";
+  if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+  if (code >= 95) return "rain"; // thunderstorms
+  if (windMph >= 20) return "wind";
+  if (code === 0 || code === 1) return "sun";
+  return "cloudy"; // partly cloudy, overcast, foggy, unknown
+}
+
 export interface WeatherSnapshot {
   locationName: string;
   currentTempF: number;
@@ -18,6 +34,7 @@ export interface WeatherSnapshot {
   emoji: string;
   humidity: number;
   windMph: number;
+  bucket?: WeatherBucket; // header GIF bucket; absent on old snapshots
   hours: WeatherHour[]; // ~6 hours starting at the current hour
 }
 
@@ -97,6 +114,10 @@ export async function fetchWeatherSnapshot(
     emoji: info.emoji,
     humidity: Math.round(Number(current.relative_humidity_2m)),
     windMph: Math.round(Number(current.wind_speed_10m)),
+    bucket: weatherBucket(
+      Number(current.weather_code),
+      Math.round(Number(current.wind_speed_10m))
+    ),
     hours,
   };
 }
@@ -112,6 +133,7 @@ export function sampleWeatherSnapshot(): WeatherSnapshot {
     emoji: "⛅",
     humidity: 58,
     windMph: 9,
+    bucket: "cloudy",
     hours: [
       { time: "10 AM", emoji: "⛅", tempF: 72, precipChance: 10 },
       { time: "11 AM", emoji: "⛅", tempF: 74, precipChance: 10 },

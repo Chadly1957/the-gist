@@ -374,7 +374,10 @@ export default function ComposePage() {
         { primary: workspace.primaryColor, secondary: workspace.secondaryColor },
         undefined,
         undefined,
-        preheader
+        preheader,
+        // Preview: sample weather is cloudy, so a weather header shows
+        // the cloudy GIF here; the real send picks by that day's sky.
+        { workspaceSlug: workspace.slug, appUrl: "" }
       ),
       // Preview shows the non-member pitch; member and owner variants are per-recipient at send time.
       plusLaunched ? PLUS_PITCH_COPY : getDealsBlockCopy(blocks),
