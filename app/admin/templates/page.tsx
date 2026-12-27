@@ -137,7 +137,12 @@ export default function TemplatesPage() {
         undefined,
         undefined,
         sampleWeatherSnapshot(),
-        { primary: workspace.primaryColor, secondary: workspace.secondaryColor }
+        { primary: workspace.primaryColor, secondary: workspace.secondaryColor },
+        undefined,
+        undefined,
+        undefined,
+        // Preview shows the sample (cloudy) weather header GIF.
+        { workspaceSlug: workspace.slug, appUrl: "" }
         ),
         plusLaunched ? PLUS_PITCH_COPY : getDealsBlockCopy(selected.blocks),
         plusLaunched ? "{{APP_URL}}/plus?source=newsletter" : "{{APP_URL}}/deals?source=newsletter"

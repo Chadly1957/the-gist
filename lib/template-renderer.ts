@@ -188,6 +188,7 @@ const DEFAULT_THEME: ThemeColors = { primary: "#16a34a", secondary: "#166534" };
 // Type-only import: erased at compile time, so this module stays safe to
 // bundle into client components that render live previews.
 import type { WeatherSnapshot } from "./weather";
+import { weatherHeaderUrl, type WeatherHeaderContext } from "./weather-header";
 
 // The actual recipient id is substituted in after rendering, once per
 // recipient, so the template only needs to be rendered once per send.
@@ -258,8 +259,19 @@ function renderText(content: Record<string, unknown>): string {
   return `<div class="block text-block">${content.html || ""}</div>`;
 }
 
-function renderImage(content: Record<string, unknown>): string {
+function renderImage(
+  content: Record<string, unknown>,
+  weatherData?: WeatherSnapshot,
+  weatherHeader?: WeatherHeaderContext
+): string {
   if (!content.url) return "";
+  // Weather header: swap in today's animated GIF when this block opted
+  // in and the workspace has GIFs. Any miss (no weather fetch, city
+  // without GIFs) keeps the image Chad set, so the header never breaks.
+  const isWeatherHeader = content.weatherHeader === true || content.weatherHeader === "true";
+  const weatherSrc = isWeatherHeader ? weatherHeaderUrl(weatherHeader, weatherData?.bucket) : null;
+  const src = weatherSrc || String(content.url);
+  const alt = String(content.alt || (weatherSrc ? "The Gist" : ""));
   const pt = Number(content.paddingTop ?? 0);
   const pr = Number(content.paddingRight ?? 0);
   const pb = Number(content.paddingBottom ?? 0);
@@ -268,7 +280,7 @@ function renderImage(content: Record<string, unknown>): string {
   const imgStyle = `width:100%;max-width:100%;height:auto;display:block;${hasNoPadding ? "" : "border-radius:6px;"}`;
   return `
     <div style="padding:${pt}px ${pr}px ${pb}px ${pl}px;">
-      <img src="${content.url}" alt="${content.alt || ""}" style="${imgStyle}" />
+      <img src="${src}" alt="${alt}"${weatherSrc ? ' width="600" height="161"' : ""} style="${imgStyle}" />
       ${content.caption ? `<p style="font-size:12px;color:#6b7280;margin:6px ${pl > 0 ? 0 : 4}px 0;font-family:sans-serif;">${content.caption}</p>` : ""}
     </div>`;
 }
@@ -1064,7 +1076,8 @@ export function renderTemplate(
   theme: ThemeColors = DEFAULT_THEME,
   productSpotlights?: Map<string, ProductSpotlightItem>,
   guideSpotlights?: Map<string, GuideSpotlightItem>,
-  preheader?: string
+  preheader?: string,
+  weatherHeader?: WeatherHeaderContext
 ): string {
   const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], boardItems = [], featuredAd = null, compactReminder = null, plusSupporters = [] } = sponsors;
 
@@ -1076,7 +1089,7 @@ export function renderTemplate(
         case "text":
           return renderText(block.content);
         case "image":
-          return renderImage(block.content);
+          return renderImage(block.content, weatherData, weatherHeader);
         case "articles":
           return renderArticles(block.content, articles, inArticleAds, tracking);
         case "divider":

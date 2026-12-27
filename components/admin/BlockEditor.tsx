@@ -746,6 +746,20 @@ function ImageBlockFields({
         />
       </div>
 
+      {/* Weather header toggle */}
+      <label className="flex items-start gap-2 cursor-pointer">
+        <input
+          type="checkbox"
+          checked={c.weatherHeader === "true"}
+          onChange={(e) => onChange({ ...c, weatherHeader: e.target.checked ? "true" : "" })}
+          className="mt-0.5"
+        />
+        <span>
+          <span className="block text-xs font-semibold text-gray-600">Weather header (swap by today&apos;s weather)</span>
+          <span className="block text-xs text-gray-400">At send time this image swaps to the animated header for today&apos;s sky: sun, cloudy, rain, snow, or wind. Cities without weather GIFs yet keep this image. Preview shows the cloudy sample.</span>
+        </span>
+      </label>
+
       {/* Padding */}
       <div>
         <label className="block text-xs font-semibold text-gray-600 mb-2">

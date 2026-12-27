@@ -11,6 +11,7 @@ import { resolveGuideSpotlightItems } from "@/lib/minis";
 import { getActiveBoardPosts } from "@/lib/board";
 import { STARRED_MAX_SPOTS, STARRED_SHOWING_STATUSES } from "@/lib/starred-board";
 import { fetchWeatherSnapshot, WeatherSnapshot } from "@/lib/weather";
+import { hasWeatherHeaderBlock } from "@/lib/weather-header";
 import { getEmailClient } from "@/lib/email";
 import { signTrackingUrl } from "@/lib/tracking";
 import { blurbToHtml } from "@/lib/url";
@@ -290,15 +291,15 @@ export async function POST(req: NextRequest) {
   // Wrapped in try/catch so a weather API hiccup never blocks the send.
   const weatherBlock = blocks.find((b) => b.type === "weather");
   let weatherData: WeatherSnapshot | undefined;
-  if (weatherBlock) {
+  if (weatherBlock || hasWeatherHeaderBlock(blocks)) {
     try {
       const ws = await getWorkspace();
-      const blockLat = parseFloat(String(weatherBlock.content.latitude || ""));
-      const blockLon = parseFloat(String(weatherBlock.content.longitude || ""));
+      const blockLat = parseFloat(String(weatherBlock?.content.latitude || ""));
+      const blockLon = parseFloat(String(weatherBlock?.content.longitude || ""));
       // Block-level coordinates override the workspace location when set
       const lat = !Number.isNaN(blockLat) ? blockLat : ws.latitude ?? 39.8403;
       const lon = !Number.isNaN(blockLon) ? blockLon : ws.longitude ?? -88.9454;
-      const locationName = String(weatherBlock.content.locationName || "") || ws.area || "Decatur";
+      const locationName = String(weatherBlock?.content.locationName || "") || ws.area || "Decatur";
       const timezone = ws.timezone || "America/Chicago";
       weatherData = await fetchWeatherSnapshot(lat, lon, locationName, timezone);
     } catch {
@@ -353,7 +354,8 @@ export async function POST(req: NextRequest) {
     theme,
     productSpotlights,
     guideSpotlights,
-    preheader
+    preheader,
+    { workspaceSlug: sendWorkspace.slug, appUrl }
   )
     .replace(
       /\{\{UNSUBSCRIBE_URL\}\}/g,
@@ -402,7 +404,8 @@ export async function POST(req: NextRequest) {
       theme,
       productSpotlights,
       guideSpotlights,
-      preheader
+      preheader,
+      { workspaceSlug: sendWorkspace.slug, appUrl }
     )
       .replace(/\{\{UNSUBSCRIBE_URL\}\}/g, `${appUrl}/unsubscribe`)
       .replace(/\{\{PROFILE_URL\}\}/g, `${appUrl}/profile`)
