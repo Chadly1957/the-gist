@@ -8,7 +8,7 @@ import UrlInput from "@/components/UrlInput";
 
 export interface Block {
   id: string;
-  type: "header" | "text" | "image" | "articles" | "divider" | "button" | "footer" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword" | "featured_ad" | "compact_reminder";
+  type: "header" | "text" | "image" | "articles" | "divider" | "button" | "footer" | "spotlight" | "presenting_sponsor" | "presenting_logo_bar" | "presenting_spotlight" | "events" | "referral" | "poll" | "wordy" | "match" | "games" | "tip_jar" | "deals_signup" | "weather" | "product_spotlight" | "board" | "guide_spotlight" | "rewards" | "crossword" | "featured_ad" | "compact_reminder" | "plus_supporters";
   content: Record<string, string>;
 }
 
@@ -54,7 +54,8 @@ const BLOCK_TYPES: { type: Block["type"]; label: string; icon: string }[] = [
   { type: "match", label: "Gist Match", icon: "🧩" },
   { type: "games", label: "Games (Wordy + Match)", icon: "🎮" },
   { type: "tip_jar", label: "Tip Jar", icon: "☕" },
-  { type: "deals_signup", label: "Gist Deals Signup", icon: "🎟️" },
+  { type: "deals_signup", label: "Gist Deals / Plus Signup", icon: "🎟️" },
+  { type: "plus_supporters", label: "Plus Supporter Roll", icon: "⭐" },
   { type: "rewards", label: "Reader Rewards", icon: "⭐" },
   { type: "crossword", label: "Daily Crossword", icon: "▦" },
   { type: "weather", label: "Weather Snapshot", icon: "🌤️" },
@@ -150,7 +151,7 @@ export default function BlockEditor({ blocks, onChange }: BlockEditorProps) {
       },
       deals_signup: {
         headline: "Introducing The Gist Deals",
-        body: "Hundreds of deals from local businesses and your favorite stores. $15 once, yours for life.",
+        body: "Hundreds of deals from local businesses and your favorite stores. $15 a year. Renews yearly, cancel anytime.",
         buttonLabel: "Get the Book",
       },
       rewards: {
@@ -171,6 +172,7 @@ export default function BlockEditor({ blocks, onChange }: BlockEditorProps) {
       },
       product_spotlight: { productId: "", featureType: "product", miniId: "", buttonLabel: "Shop Now" },
       guide_spotlight: { miniId: "", buttonLabel: "Get the Guide" },
+      plus_supporters: {},
     };
     const newBlock: Block = { id: generateId(), type, content: { ...defaults[type], blockId: "" } };
     if (type === "poll") newBlock.content.blockId = newBlock.id;
@@ -540,6 +542,13 @@ function BlockPreview({ block, products = [], minis = [] }: { block: Block; prod
           <span className="inline-block bg-green-700 text-white text-xs font-semibold px-3 py-1.5 rounded-lg">
             {block.content.buttonLabel || "Get the Book"}
           </span>
+        </div>
+      );
+    case "plus_supporters":
+      return (
+        <div className="bg-white border border-gray-200 rounded-xl p-4 text-center">
+          <div className="text-xs font-semibold text-teal-700 uppercase tracking-wide mb-1">Gist Plus Supporters</div>
+          <p className="text-xs text-gray-500">Active Plus member names appear here in every issue. If this block is not in the template, the roll is added automatically at send time.</p>
         </div>
       );
     case "rewards":
@@ -935,9 +944,15 @@ function BlockFields({
       return (
         <div className="space-y-3">
           {field("headline", "Headline", { placeholder: "Introducing The Gist Deals" })}
-          {field("body", "Body", { placeholder: "Hundreds of deals from local businesses and your favorite stores. $15 once, yours for life." })}
+          {field("body", "Body", { placeholder: "Hundreds of deals from local businesses and your favorite stores. $15 a year. Renews yearly, cancel anytime." })}
           {field("buttonLabel", "Button Label", { placeholder: "Get the Book" })}
-          <p className="text-xs text-gray-400">Links to this workspace&apos;s Deals Book signup page ({"/deals"}).</p>
+          <p className="text-xs text-gray-400">Before Plus launch this pitches Deals to non-buyers. After launch in this city, non-members see the Gist Plus pitch, Deals owners see their book, and Plus members see their member page, whatever this copy says.</p>
+        </div>
+      );
+    case "plus_supporters":
+      return (
+        <div className="space-y-3">
+          <p className="text-xs text-gray-400">No settings. Active Plus members who did not opt out are named here in every issue, generated at send time. Without this block, the roll is appended automatically.</p>
         </div>
       );
     case "rewards":

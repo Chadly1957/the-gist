@@ -1,6 +1,6 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { workspaceFetch } from "@/lib/workspace-client";
@@ -20,6 +20,13 @@ function GiftFormInner() {
   const [giftMessage, setGiftMessage] = useState("");
   const [buying, setBuying] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
 
   const valid =
     recipientEmail.includes("@") && buyerEmail.includes("@") && giftMessage.length <= 280;
@@ -40,6 +47,25 @@ function GiftFormInner() {
       setFormError(e instanceof Error ? e.message : "Checkout failed.");
       setBuying(false);
     }
+  }
+
+  if (plusLaunched) {
+    return (
+      <div className="min-h-screen bg-[#faf8f4]">
+        <SiteHeader />
+        <div className="max-w-md mx-auto px-4 pt-12 pb-12 text-center">
+          <p className="text-4xl mb-3">🎁</p>
+          <h1 className="text-3xl font-extrabold text-stone-900 tracking-tight">Gifting is taking a break</h1>
+          <p className="text-gray-600 mt-3">
+            Deals now comes with Gist Plus, and gift memberships are not open yet. Existing
+            gift years keep working exactly as promised.
+          </p>
+          <a href="/plus" className="inline-block mt-6 bg-[#24726f] text-white font-bold px-6 py-3 rounded-xl">
+            See Gist Plus
+          </a>
+        </div>
+      </div>
+    );
   }
 
   return (

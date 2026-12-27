@@ -35,6 +35,13 @@ export default function ProductsPage() {
   const [products, setProducts] = useState<ProductCard[]>([]);
   const [guides, setGuides] = useState<GuideCard[]>([]);
   const [loading, setLoading] = useState(true);
+  const [plusLaunched, setPlusLaunched] = useState(false);
+  useEffect(() => {
+    workspaceFetch("/api/plus/status")
+      .then((r) => r.json())
+      .then((d) => setPlusLaunched(Boolean(d.launched)))
+      .catch(() => setPlusLaunched(false));
+  }, []);
   const [guidesLoading, setGuidesLoading] = useState(true);
 
   useEffect(() => {
@@ -75,6 +82,23 @@ export default function ProductsPage() {
                 its own buy page (/deals), where the annual checkout flow
                 is the only purchase path. It is always for sale, so the
                 shop is never empty. */}
+            {plusLaunched ? (
+              <Link href="/plus" className="border rounded-2xl overflow-hidden hover:shadow-lg transition-shadow block">
+                <div className="w-full h-48 bg-[#24726f] flex flex-col items-center justify-center px-6 text-center">
+                  <div className="text-[11px] font-bold tracking-[0.2em] uppercase text-teal-100">Reader Membership</div>
+                  <div className="mt-2 text-3xl font-extrabold text-white">Gist Plus</div>
+                  <div className="mt-1 text-sm text-teal-50">Your town, plus a little more.</div>
+                </div>
+                <div className="p-4">
+                  <div className="font-bold text-lg text-gray-900">Gist Plus</div>
+                  <div className="text-sm text-gray-500 mt-1">Half-price Dinner Club, Deals included, a quarterly goodie drop, and your name in the newsletter.</div>
+                  <div className="mt-3 font-semibold text-gray-900">
+                    $10.00
+                    <span className="ml-2 text-sm font-normal text-gray-500">a month · or $99 for the founding year</span>
+                  </div>
+                </div>
+              </Link>
+            ) : (
             <Link href="/deals" className="border rounded-2xl overflow-hidden hover:shadow-lg transition-shadow block">
               <img src="/gist-deals-logo.jpg" alt="The Gist Deals" className="w-full h-48 object-contain bg-white p-4" />
               <div className="p-4">
@@ -86,6 +110,7 @@ export default function ProductsPage() {
                 </div>
               </div>
             </Link>
+            )}
             {products.map((p) => (
               <Link key={p.id} href={`/products/${p.slug}`} className="border rounded-2xl overflow-hidden hover:shadow-lg transition-shadow block">
                 <div className="relative">

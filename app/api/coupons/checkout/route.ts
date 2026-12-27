@@ -5,6 +5,8 @@ import {
   COUPON_BOOK_STRIPE_KIND,
   couponBookPriceCents,
 } from "@/lib/coupon-book";
+import { basePrisma } from "@/lib/db-base";
+import { isPlusLaunched } from "@/lib/plus-server";
 
 export const dynamic = "force-dynamic";
 
@@ -26,6 +28,21 @@ export async function POST(req: NextRequest) {
   }
 
   const workspace = await getWorkspace();
+  // Gist Plus launch: new standalone Deals sales close in this city.
+  // Existing and lapsed standalone owners can still renew here, exactly
+  // as grandfathered. Everyone else goes to Plus, which includes Deals.
+  if (await isPlusLaunched(workspace.id)) {
+    const existing = await basePrisma.couponBookPurchase.findFirst({
+      where: { workspaceId: workspace.id, email: normalizedEmail, source: { not: "plus" } },
+      select: { id: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { error: "Deals now comes with Gist Plus. Join Plus to get the book and everything with it.", plusUrl: "/plus" },
+        { status: 403 },
+      );
+    }
+  }
   const amountCents = couponBookPriceCents();
 
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);

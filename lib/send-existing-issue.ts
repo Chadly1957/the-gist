@@ -1,6 +1,8 @@
 import { prisma } from "@/lib/db";
+import { getWorkspace } from "@/lib/workspace";
 import { getEmailClient, htmlToText } from "@/lib/email";
-import { getDealsBlockCopy, DEALS_BUYER_COPY, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { getDealsBlockCopy, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { loadDealsVariantMaps, resolveDealsForRecipient } from "@/lib/plus-newsletter";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = prisma as any;
@@ -105,26 +107,20 @@ export async function sendExistingIssueToSubscribers(
     // recipient. No-op for sends stored before the block became
     // dual-purpose.
     const dealsFallbackCopy = getDealsBlockCopy([]);
-    const buyerTokens = new Map<string, string>();
-    if (originalSend.htmlBody.includes("{{DEALS_URL}}")) {
-      const purchases = await prisma.couponBookPurchase.findMany({
-        where: { active: true },
-        select: { email: true, magicToken: true },
-      });
-      for (const p of purchases) buyerTokens.set(p.email.toLowerCase(), p.magicToken);
-    }
+    const dealsMaps = await loadDealsVariantMaps((await getWorkspace()).id);
 
     const personalized = recipients.map((r) => {
       const sub = subscribers.find((s) => s.email === r.email);
       const refCode = (sub && refCodeMap.get(sub.id)) || "nocode";
-      const buyerToken = buyerTokens.get(r.email.toLowerCase());
-      const html = resolveDealsPlaceholders(
+      const html = resolveDealsForRecipient(
         originalSend.htmlBody
           .replaceAll("RIDPLACEHOLDER", r.id)
           .replaceAll("EMAILPLACEHOLDER", encodeURIComponent(r.email))
           .replaceAll("REFCODEPLACEHOLDER", refCode),
-        buyerToken ? DEALS_BUYER_COPY : dealsFallbackCopy,
-        buyerToken ? `${appUrl}/deals?token=${buyerToken}` : `${appUrl}/deals?source=newsletter`
+        r.email,
+        dealsFallbackCopy,
+        appUrl,
+        dealsMaps,
       );
       const unsubUrl = `${appUrl}/api/unsubscribe?r=${r.id}&email=${encodeURIComponent(r.email)}`;
       return {

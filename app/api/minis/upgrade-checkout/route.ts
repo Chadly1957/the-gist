@@ -8,6 +8,7 @@ import {
   getMiniAccessProfile,
 } from "@/lib/minis";
 import { COUPON_BOOK_PRICE_CENTS } from "@/lib/coupon-book";
+import { isPlusLaunched } from "@/lib/plus-server";
 
 export const dynamic = "force-dynamic";
 
@@ -67,6 +68,14 @@ export async function POST(req: NextRequest) {
   }
 
   const workspace = await getWorkspace();
+  // Gist Plus launch: guides are included with Plus (the Plus-granted
+  // Deals row opens Mini gates), so the standalone upgrade closes here.
+  if (await isPlusLaunched(workspace.id)) {
+    return NextResponse.json(
+      { error: "Guides now come with Gist Plus, along with the full Deals book.", plusUrl: "/plus" },
+      { status: 403 },
+    );
+  }
   const profile = await getMiniAccessProfile(workspace.id, normalizedEmail);
   if (profile.hasDeals) {
     return NextResponse.json(

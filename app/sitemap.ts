@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import { prisma } from "@/lib/db";
 import { getWorkspace, getWorkspaceUrl } from "@/lib/workspace";
+import { isPlusLaunched } from "@/lib/plus-server";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
 import { getPartnerDirectory } from "@/lib/partners-directory";
 import {
@@ -69,6 +70,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         ]
       : [];
 
+  const plusPaths: Array<{ path: string; priority: number }> =
+    (await isPlusLaunched(workspace.id)) ? [{ path: "/plus", priority: 0.8 }] : [];
+
   const staticPaths: Array<{ path: string; priority: number }> = [
     { path: "/", priority: 1 },
     { path: "/articles", priority: 0.9 },
@@ -84,7 +88,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   ];
 
   return [
-    ...[...staticPaths, ...packagePaths].map((s) => ({
+    ...[...staticPaths, ...packagePaths, ...plusPaths].map((s) => ({
       url: `${base}${s.path}`,
       changeFrequency: "daily" as const,
       priority: s.priority,

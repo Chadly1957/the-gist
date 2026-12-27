@@ -1,9 +1,10 @@
-import { getWorkspaceUrl } from "@/lib/workspace";
+import { getWorkspace, getWorkspaceUrl } from "@/lib/workspace";
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
 import { getEmailClient, htmlToText } from "@/lib/email";
-import { getDealsBlockCopy, DEALS_BUYER_COPY, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { getDealsBlockCopy, resolveDealsPlaceholders } from "@/lib/template-renderer";
+import { loadDealsVariantMaps, resolveDealsForRecipient } from "@/lib/plus-newsletter";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = prisma as any;
@@ -121,27 +122,21 @@ export async function POST(
   // Dual-purpose Deals block: resolve {{DEALS_*}} placeholders per recipient.
   // No-op for sends stored before the block became dual-purpose.
   const dealsFallbackCopy = getDealsBlockCopy([]);
-  const buyerTokens = new Map<string, string>();
-  if (originalSend.htmlBody.includes("{{DEALS_URL}}")) {
-    const purchases = await prisma.couponBookPurchase.findMany({
-      where: { active: true },
-      select: { email: true, magicToken: true },
-    });
-    for (const p of purchases) buyerTokens.set(p.email.toLowerCase(), p.magicToken);
-  }
+  const dealsMaps = await loadDealsVariantMaps((await getWorkspace()).id);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const personalized = newRecipients.map((r: any) => {
     const sub = missed.find((s) => s.email === r.email);
     const refCode = (sub && refCodeMap.get(sub.id)) || "nocode";
-    const buyerToken = buyerTokens.get(r.email.toLowerCase());
-    const html = resolveDealsPlaceholders(
+    const html = resolveDealsForRecipient(
       originalSend.htmlBody
         .replaceAll("RIDPLACEHOLDER", r.id)
         .replaceAll("EMAILPLACEHOLDER", encodeURIComponent(r.email))
         .replaceAll("REFCODEPLACEHOLDER", refCode),
-      buyerToken ? DEALS_BUYER_COPY : dealsFallbackCopy,
-      buyerToken ? `${appUrl}/deals?token=${buyerToken}` : `${appUrl}/deals?source=newsletter`
+      r.email,
+      dealsFallbackCopy,
+      appUrl,
+      dealsMaps,
     );
     const unsubUrl = `${appUrl}/api/unsubscribe?r=${r.id}&email=${encodeURIComponent(r.email)}`;
     return {
