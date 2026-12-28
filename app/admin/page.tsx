@@ -329,6 +329,11 @@ async function RecentSends() {
               <tr key={send.id} className="border-b border-gray-100 last:border-0">
                 <td className="px-5 py-3 font-medium text-gray-800">
                   {send.subject}
+                  {(send as { sendError?: string | null }).sendError && (
+                    <p className="text-xs font-normal text-red-600 mt-1 max-w-md">
+                      {(send as { sendError?: string | null }).sendError}
+                    </p>
+                  )}
                 </td>
                 <td className="px-5 py-3 text-gray-500 whitespace-nowrap">
                   {new Date(send.sentAt).toLocaleDateString("en-US", {

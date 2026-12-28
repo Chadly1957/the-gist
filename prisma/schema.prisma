@@ -29,6 +29,7 @@ model Workspace {
   subscriberRows              Subscriber[]
   settingRows                 Setting[]
   newsletterSendRows          NewsletterSend[]
+  scheduledNewsletterRows     ScheduledNewsletter[]
   newsletterSendSpotlightRows NewsletterSendSpotlight[]
   newsletterRecipientRows     NewsletterRecipient[]
   linkClickRows               LinkClick[]
@@ -206,6 +207,12 @@ model NewsletterSend {
   recipientCount         Int                       @default(0)
   status                 String                    @default("sent")
   processingStartedAt    DateTime?
+  // Set when this send came from a ScheduledNewsletter. Unique: one
+  // scheduled issue can only ever create one send row (no double queue).
+  scheduledNewsletterId  String?                   @unique
+  // Surfaced in Recent Sends when part of a send needs Chad's eyes
+  // (e.g. recipients claimed but provider result unknown, not resent).
+  sendError              String?
   sponsorAnalyticsSentAt DateTime?
   recipients             NewsletterRecipient[]
   spotlightAppearances   NewsletterSendSpotlight[]
@@ -238,6 +245,11 @@ model NewsletterRecipient {
   subscriberId     String?
   email            String
   resendEmailId    String?
+  // Claim-before-send (Dec 28, 2026): set atomically BEFORE the provider
+  // is called. Claimed with no resendEmailId = provider result unknown;
+  // such recipients are never auto-resent (no double sends, ever).
+  claimedAt        DateTime?
+  claimToken       String?
   openedAt         DateTime?
   openCount        Int            @default(0)
   clickedAt        DateTime?
@@ -249,6 +261,33 @@ model NewsletterRecipient {
   @@unique([id, workspaceId])
   @@index([newsletterSendId])
   @@index([workspaceId])
+}
+
+model ScheduledNewsletter {
+  workspaceId      String    @default("decatur")
+  workspace        Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  id               String    @id @default(cuid())
+  subject          String
+  // Exact compose state (subject, preheader, templateId, articleIds,
+  // blurb, newsletterDate). Rendered FRESH at due time through the same
+  // queue pipeline as Send now, so weather/board/sponsors are send-day.
+  payload          Json
+  scheduledFor     DateTime
+  // scheduled | sending | sent | failed | cancelled
+  status           String    @default("scheduled")
+  // Client-generated, unique: double click / retried schedule request
+  // returns the existing row instead of scheduling the issue twice.
+  idempotencyKey   String?   @unique
+  createdBy        String?
+  claimedAt        DateTime?
+  sentNewsletterId String?
+  error            String?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  @@unique([id, workspaceId])
+  @@index([workspaceId, status, scheduledFor])
+  @@index([status, scheduledFor])
 }
 
 model LinkClick {

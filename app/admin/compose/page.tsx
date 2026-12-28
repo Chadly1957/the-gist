@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { renderTemplate, getDealsBlockCopy, resolveDealsPlaceholders, PLUS_PITCH_COPY } from "@/lib/template-renderer";
 import { sampleWeatherSnapshot } from "@/lib/weather";
 import { blurbToHtml } from "@/lib/url";
+import { centralWallTimeValue, centralWallTimeToUtc, formatCentral } from "@/lib/schedule-time";
 
 interface Article {
   id: string;
@@ -45,6 +46,10 @@ export default function ComposePage() {
       .then((r) => r.json())
       .then((d) => setPlusLaunched(Boolean(d.launched)))
       .catch(() => setPlusLaunched(false));
+    workspaceFetch("/api/admin/newsletter/schedule")
+      .then((r) => r.json())
+      .then((d) => setRecipientEstimate(d.currentWorkspace?.recipientEstimate ?? null))
+      .catch(() => setRecipientEstimate(null));
   }, []);
   const [templates, setTemplates] = useState<Template[]>([]);
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>("");
@@ -66,6 +71,11 @@ export default function ComposePage() {
   const [preview, setPreview] = useState(false);
   const [scrapeError, setScrapeError] = useState("");
   const [showTestForm, setShowTestForm] = useState(false);
+  const [showScheduleForm, setShowScheduleForm] = useState(false);
+  const [scheduleLocal, setScheduleLocal] = useState("");
+  const [scheduling, setScheduling] = useState(false);
+  const [recipientEstimate, setRecipientEstimate] = useState<number | null>(null);
+  const scheduleKeyRef = useRef<string>("");
   const [testEmail, setTestEmail] = useState("");
   const [testSending, setTestSending] = useState(false);
   const [savedKeywords, setSavedKeywords] = useState<string[]>([]);
@@ -522,6 +532,64 @@ export default function ComposePage() {
     }
   }
 
+  async function handleSchedule() {
+    if (!selectedTemplateId) {
+      alert("Please select a template.");
+      return;
+    }
+    const when = centralWallTimeToUtc(scheduleLocal);
+    if (!when || when.getTime() <= Date.now()) {
+      alert("Pick a future date and time (Central) for the scheduled send.");
+      return;
+    }
+    const estimate =
+      recipientEstimate !== null ? ` to about ${recipientEstimate.toLocaleString()} subscribers` : "";
+    if (
+      !confirm(
+        `Schedule ${workspace.name} for ${formatCentral(when)}${estimate}?\n\nSubject: ${subject}\n\nIt renders fresh at send time (weather, board, sponsors). You can cancel or reschedule in Admin > Scheduled any time before then.`
+      )
+    ) {
+      return;
+    }
+    if (!scheduleKeyRef.current) {
+      scheduleKeyRef.current = `sched_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    }
+    setScheduling(true);
+    setSendResult(null);
+    try {
+      const res = await workspaceFetch("/api/admin/newsletter/schedule", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          subject,
+          preheader,
+          templateId: selectedTemplateId,
+          articleIds: selectedArticles.map((a) => a.id),
+          blurb,
+          newsletterDate,
+          scheduledLocal: scheduleLocal,
+          idempotencyKey: scheduleKeyRef.current,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      setSendResult({ ok: res.ok, message: data.message || data.error || "Unknown error" });
+      if (res.ok) {
+        setShowScheduleForm(false);
+        scheduleKeyRef.current = "";
+      }
+    } catch {
+      // Keep the same idempotency key: a retry returns the existing
+      // schedule instead of creating a second one.
+      setSendResult({
+        ok: false,
+        message:
+          "The schedule request was interrupted. Check Admin > Scheduled before scheduling again; retrying here is safe and will not create a duplicate.",
+      });
+    } finally {
+      setScheduling(false);
+    }
+  }
+
   async function handleTestSend() {
     if (!testEmail) return;
     setTestSending(true);
@@ -902,6 +970,20 @@ export default function ComposePage() {
                 Send Test
               </button>
               <button
+                onClick={() => {
+                  setShowScheduleForm((v) => !v);
+                  setSendResult(null);
+                  if (!scheduleLocal) {
+                    const next = new Date(Date.now() + 60 * 60 * 1000);
+                    next.setMinutes(0, 0, 0);
+                    setScheduleLocal(centralWallTimeValue(next));
+                  }
+                }}
+                className="px-3 py-1.5 rounded-lg text-sm font-medium border border-green-200 text-green-700 hover:bg-green-50 transition-colors"
+              >
+                Schedule Send
+              </button>
+              <button
                 onClick={handleSend}
                 disabled={sending}
                 className="bg-green-700 hover:bg-green-800 disabled:bg-green-300 text-white px-5 py-1.5 rounded-lg text-sm font-semibold transition-colors"
@@ -936,6 +1018,34 @@ export default function ComposePage() {
             </div>
           )}
         </div>
+
+
+          {/* Inline schedule form */}
+          {showScheduleForm && (
+            <div className="px-6 pb-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
+              <label className="text-sm font-medium text-gray-700">
+                Send {workspace.name} at
+              </label>
+              <input
+                type="datetime-local"
+                value={scheduleLocal}
+                onChange={(e) => setScheduleLocal(e.target.value)}
+                className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+              />
+              <span className="text-sm text-gray-500">Central time</span>
+              <button
+                onClick={handleSchedule}
+                disabled={scheduling || !scheduleLocal}
+                className="bg-green-700 hover:bg-green-800 text-white px-4 py-1.5 rounded-lg text-sm font-semibold transition-colors disabled:opacity-50"
+              >
+                {scheduling ? "Scheduling…" : "Schedule"}
+              </button>
+              <p className="text-xs text-gray-400">
+                Compose every city now, each sends itself at its time. Renders fresh at
+                send time. Manage in Admin &gt; Scheduled.
+              </p>
+            </div>
+          )}
 
         {sendResult && (
           <div
