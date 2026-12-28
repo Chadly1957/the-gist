@@ -7,6 +7,11 @@ import { renderTemplate, getDealsBlockCopy, resolveDealsPlaceholders, PLUS_PITCH
 import { sampleWeatherSnapshot } from "@/lib/weather";
 import { blurbToHtml } from "@/lib/url";
 import { centralWallTimeValue, centralWallTimeToUtc, formatCentral } from "@/lib/schedule-time";
+import {
+  subjectSelectionKey,
+  subjectTargetIndex,
+  advanceSubjectIndex,
+} from "@/lib/compose-ai";
 
 interface Article {
   id: string;
@@ -59,6 +64,15 @@ export default function ComposePage() {
   const [preheaderAiError, setPreheaderAiError] = useState("");
   const [subjectAiLoading, setSubjectAiLoading] = useState(false);
   const [subjectAiError, setSubjectAiError] = useState("");
+  // AI subject cycle (Chad, Dec 28, 2026): presses walk the selected
+  // articles top to bottom, then wrap. Keyed to the selected set in
+  // order, so changing the selection resets to the top article.
+  // nextIndex advances only after a successful generation.
+  const [subjectCycle, setSubjectCycle] = useState<{
+    key: string;
+    nextIndex: number;
+    lastTitle: string;
+  }>({ key: "", nextIndex: 0, lastTitle: "" });
   const [introAiLoading, setIntroAiLoading] = useState(false);
   const [introAiError, setIntroAiError] = useState("");
   const [blurb, setBlurb] = useState("");
@@ -334,6 +348,7 @@ export default function ComposePage() {
     setPreheader("");
     setPreheaderAiError("");
     setSubjectAiError("");
+    setSubjectCycle({ key: "", nextIndex: 0, lastTitle: "" });
     setIntroAiError("");
     setBlurb("");
     setNewsletterDate(todayStr());
@@ -353,6 +368,14 @@ export default function ComposePage() {
   }
 
   const selectedArticles = articles.filter((a) => a.selected);
+  const subjectKey = subjectSelectionKey(selectedArticles.map((a) => a.id));
+  const subjectNextIndex =
+    subjectCycle.key === subjectKey
+      ? subjectTargetIndex(subjectCycle.nextIndex, selectedArticles.length)
+      : 0;
+  const subjectNextArticle = selectedArticles[subjectNextIndex];
+  const subjectLastTitle =
+    subjectCycle.key === subjectKey ? subjectCycle.lastTitle : "";
 
   function buildPreviewHtml() {
     const tmpl = templates.find((t) => t.id === selectedTemplateId);
@@ -447,6 +470,7 @@ export default function ComposePage() {
         body: JSON.stringify({
           kind: "subject",
           articleIds: selectedArticles.map((a) => a.id),
+          targetArticleId: subjectNextArticle?.id,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -455,6 +479,13 @@ export default function ComposePage() {
         return;
       }
       setSubject(data.subject);
+      // Advance only on success: a failed draft or a cancelled
+      // replace-confirm keeps the same target for the next press.
+      setSubjectCycle({
+        key: subjectKey,
+        nextIndex: advanceSubjectIndex(subjectNextIndex, selectedArticles.length),
+        lastTitle: subjectNextArticle ? subjectNextArticle.title : "",
+      });
     } catch {
       setSubjectAiError("Network error. Write the subject by hand for now.");
     } finally {
@@ -1103,7 +1134,11 @@ export default function ComposePage() {
                     type="button"
                     onClick={handleAiSubject}
                     disabled={subjectAiLoading}
-                    title="Draft a subject from the selected articles, in your usual style"
+                    title={
+                      subjectNextArticle
+                        ? `Draft a subject from: ${subjectNextArticle.title}`
+                        : "Draft a subject from the selected articles, in your usual style"
+                    }
                     className="shrink-0 px-3 py-2.5 rounded-lg text-sm font-semibold border border-green-200 text-green-700 hover:bg-green-50 transition-colors disabled:opacity-50"
                   >
                     {subjectAiLoading ? "Drafting…" : "✨ AI subject"}
@@ -1112,6 +1147,13 @@ export default function ComposePage() {
                 <p className={`text-xs mt-1 ${subject.length > 50 ? "text-amber-600" : "text-gray-400"}`}>
                   {subject.length} characters · your usual style is one emoji plus a short phrase.
                 </p>
+                {subjectNextArticle && (
+                  <p className="text-xs text-gray-400 mt-1">
+                    {subjectLastTitle
+                      ? `Subject from: ${subjectLastTitle.length > 60 ? subjectLastTitle.slice(0, 60) + "…" : subjectLastTitle} · next press: ${subjectNextArticle.title.length > 60 ? subjectNextArticle.title.slice(0, 60) + "…" : subjectNextArticle.title}`
+                      : `AI subject starts with your top article, then works down the list. Next: ${subjectNextArticle.title.length > 60 ? subjectNextArticle.title.slice(0, 60) + "…" : subjectNextArticle.title}`}
+                  </p>
+                )}
                 {subjectAiError && <p className="text-xs text-red-500 mt-1">{subjectAiError}</p>}
               </div>
 

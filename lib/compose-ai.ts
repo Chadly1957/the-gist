@@ -5,9 +5,11 @@
 //    opening layout: "Good morning, <City>!" then 1 to 3 sentences,
 //    then a short outro line. Empty field plus selected articles
 //    drafts from the articles instead.
-// 2. Email subject: AI picks one topic from the selected articles and
-//    writes it in the style of Chad's real past subject lines, one
-//    emoji first, short playful phrase after.
+// 2. Email subject: each button press targets the next selected
+//    article in list order (top first, then down, wrapping), Chad
+//    Dec 28, 2026, so reused articles do not hog every option. The
+//    model writes about that one story only, in the style of Chad's
+//    real past subject lines, one emoji first, short playful phrase.
 //
 // Model: Qwen alibaba/qwen4-35b-a3b via Vercel AI Gateway, the same
 // route Chad approved Dec 9, 2026 for directory auto-fill and that
@@ -166,28 +168,59 @@ export function cleanAiIntro(raw: string, city: string): string {
 
 // --- Subject -------------------------------------------------------------
 
+// Which selected article a subject press targets. Index is the
+// next-to-use position in Chad's selected list order; it wraps to
+// the top after the last article. Pure helpers so the cycling,
+// wrap, and reset rules are unit tested without the compose UI.
+export function subjectTargetIndex(nextIndex: number, count: number): number {
+  if (count <= 0) return 0;
+  const i = Math.floor(nextIndex) % count;
+  return i < 0 ? i + count : i;
+}
+
+export function advanceSubjectIndex(nextIndex: number, count: number): number {
+  if (count <= 0) return 0;
+  return (subjectTargetIndex(nextIndex, count) + 1) % count;
+}
+
+// Identity of the selected set in order. Any change to which
+// articles are selected, or their order, changes the key and the
+// compose UI resets the cycle to the top article.
+export function subjectSelectionKey(articleIds: string[]): string {
+  return articleIds.join("|");
+}
+
 export function buildSubjectPrompt(
   articles: ComposeArticle[],
   city: string,
-  workspaceSlug: string
+  workspaceSlug: string,
+  targetIndex: number = 0
 ): { system: string; user: string } {
   const examples = pastSubjectExamples(workspaceSlug)
     .map((s) => "- " + s)
     .join("\n");
+  const target = articles[subjectTargetIndex(targetIndex, articles.length)];
   const system =
     `You write the email subject line for The Gist ${city}, a friendly ` +
-    "local newsletter. Pick the ONE most interesting topic from today's " +
-    "stories and write a subject in Chad's style, exactly like his real " +
+    "local newsletter. Write the subject about the ONE story below " +
+    "and no other topic, in Chad's style, exactly like his real " +
     "past subjects:\n" +
     examples +
     "\nRules: start with exactly one emoji that fits the topic, then a " +
     "short playful Title Case phrase of 2 to 6 words, under 45 " +
     "characters total. No city name unless it is part of the joke, no " +
     "date, no quotes, no markdown. A question is fine. Never use em " +
-    "dashes or en dashes. Use only facts in the stories provided; never " +
+    "dashes or en dashes. Use only facts in the story provided; never " +
     "invent names, dates, places, or numbers. Reply with the subject " +
     "line only.";
-  const user = "Stories in today's issue:\n" + articleLines(articles);
+  const user =
+    "Write the subject about this story:\n" +
+    (target
+      ? target.title +
+        (target.description
+          ? " - " + String(target.description).slice(0, 200)
+          : "")
+      : "");
   return { system, user };
 }
 
@@ -343,14 +376,15 @@ export async function generateSubject(
   articles: ComposeArticle[],
   city: string,
   workspaceSlug: string,
-  deps: Deps = {}
+  deps: Deps = {},
+  targetIndex: number = 0
 ): Promise<{ subject: string } | { error: string }> {
   if (!articles.length) {
     return {
       error: "Select at least one article first, then I can draft a subject from it.",
     };
   }
-  const { system, user } = buildSubjectPrompt(articles, city, workspaceSlug);
+  const { system, user } = buildSubjectPrompt(articles, city, workspaceSlug, targetIndex);
   const result = await callQwen(system, user, "subject", deps);
   if ("error" in result) return result;
   const subject = cleanAiSubject(result.content);
