@@ -185,3 +185,84 @@ test("generate handles missing token, gateway failure, empty reply", async () =>
   });
   assert.ok("error" in empty && empty.error.includes("empty"));
 });
+
+// --- Subject cycle (Chad, Dec 28, 2026) ---------------------------------
+// Presses walk selected articles top to bottom, then wrap. Selection
+// or order changes reset via the key. Advance happens on success only
+// in the UI; these cover the pure order/wrap/reset rules and that the
+// prompt carries only the target story.
+
+import {
+  subjectTargetIndex,
+  advanceSubjectIndex,
+  subjectSelectionKey,
+} from "../lib/compose-ai";
+
+test("subject cycle walks top to bottom then wraps", () => {
+  const order: number[] = [];
+  let next = 0;
+  for (let press = 0; press < 7; press++) {
+    order.push(subjectTargetIndex(next, 3));
+    next = advanceSubjectIndex(next, 3);
+  }
+  assert.deepEqual(order, [0, 1, 2, 0, 1, 2, 0]);
+});
+
+test("subject cycle with one article always targets it", () => {
+  assert.equal(subjectTargetIndex(0, 1), 0);
+  assert.equal(advanceSubjectIndex(0, 1), 0);
+  assert.equal(subjectTargetIndex(5, 1), 0);
+  assert.equal(subjectTargetIndex(0, 0), 0);
+  assert.equal(advanceSubjectIndex(0, 0), 0);
+});
+
+test("subject selection key changes on set or order change, resetting cycle", () => {
+  const base = subjectSelectionKey(["a", "b", "c"]);
+  assert.equal(subjectSelectionKey(["a", "b", "c"]), base);
+  assert.notEqual(subjectSelectionKey(["b", "a", "c"]), base);
+  assert.notEqual(subjectSelectionKey(["a", "b"]), base);
+  assert.notEqual(subjectSelectionKey(["a", "b", "c", "d"]), base);
+  assert.notEqual(subjectSelectionKey([]), base);
+});
+
+test("subject prompt carries only the target article", () => {
+  const articles = [
+    { title: "Top story about the lake", description: "First" },
+    { title: "Second story about sushi", description: "Second" },
+    { title: "Third story about Santa", description: "Third" },
+  ];
+  const second = buildSubjectPrompt(articles, "Decatur", "decatur", 1);
+  assert.ok(second.user.includes("Second story about sushi"));
+  assert.ok(!second.user.includes("Top story"));
+  assert.ok(!second.user.includes("Third story"));
+  assert.ok(second.system.includes("no other topic"));
+  // Out of range wraps instead of breaking.
+  const wrapped = buildSubjectPrompt(articles, "Decatur", "decatur", 3);
+  assert.ok(wrapped.user.includes("Top story about the lake"));
+});
+
+test("generate subject prompts the target article only", async () => {
+  let seenUser = "";
+  const result = await generateSubject(
+    [{ title: "Alpha headline" }, { title: "Beta headline" }],
+    "Effingham",
+    "effingham",
+    {
+      token: "test",
+      fetchImpl: async (_url, init) => {
+        const body = JSON.parse(String(init.body));
+        seenUser = body.messages[1].content;
+        return {
+          ok: true,
+          json: async () => ({
+            choices: [{ message: { content: "🎁 Beta Time" } }],
+          }),
+        };
+      },
+    },
+    1
+  );
+  assert.deepEqual(result, { subject: "🎁 Beta Time" });
+  assert.ok(seenUser.includes("Beta headline"));
+  assert.ok(!seenUser.includes("Alpha headline"));
+});

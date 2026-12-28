@@ -50,13 +50,18 @@ export async function POST(req: NextRequest) {
 
   // Scoped prisma client limits this to the current workspace (city),
   // so a Decatur compose can never draft from Effingham articles.
-  const articles = ids.length
+  // Preserve Chad's selected list order (top first): the AI subject
+  // cycle walks that order, so a publish-date sort would break it.
+  const found = ids.length
     ? await prisma.article.findMany({
         where: { id: { in: ids } },
-        orderBy: { publishedAt: "desc" },
-        select: { title: true, description: true },
+        select: { id: true, title: true, description: true },
       })
     : [];
+  const byId = new Map(found.map((a) => [a.id, a]));
+  const articles = ids
+    .map((id) => byId.get(id))
+    .filter((a): a is NonNullable<typeof a> => Boolean(a));
   if (kind === "subject" && !articles.length) {
     return NextResponse.json(
       { error: "Those articles could not be found. Select articles from the pool and try again." },
@@ -84,7 +89,16 @@ export async function POST(req: NextRequest) {
     "";
 
   if (kind === "subject") {
-    const result = await generateSubject(articles, city, ws.slug, { token });
+    // Client cycles presses down the selected list and names the
+    // target article; fall back to the top article if it is missing
+    // or no longer selected.
+    const targetId =
+      body && typeof body.targetArticleId === "string" ? body.targetArticleId : "";
+    const targetIndex = Math.max(
+      0,
+      articles.findIndex((a) => a.id === targetId)
+    );
+    const result = await generateSubject(articles, city, ws.slug, { token }, targetIndex);
     if ("error" in result) {
       return NextResponse.json({ error: result.error }, { status: 502 });
     }
