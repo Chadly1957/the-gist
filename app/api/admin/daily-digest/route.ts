@@ -181,7 +181,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.linkClick.findMany({
         where: {
-          linkType: { in: ["spotlight", "presenting_sponsor", "in_article_ad"] },
+          linkType: { in: ["spotlight", "presenting_sponsor", "in_article_ad", "callout"] },
           newsletterRecipient: { newsletterSendId: todaySend.id },
         },
         select: { linkType: true, label: true },

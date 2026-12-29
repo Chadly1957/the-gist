@@ -17,6 +17,7 @@ import { signTrackingUrl } from "@/lib/tracking";
 import { blurbToHtml } from "@/lib/url";
 import { normalizePreheader } from "@/lib/preheader";
 import { loadIssuePlacements, insertPlacementBlocks, markPlacementsDelivered } from "@/lib/package-placements";
+import { toCalloutItem, markCalloutsDelivered } from "@/lib/callouts";
 import { isPlusLaunched, plusRollNames } from "@/lib/plus-server";
 import { PLUS_PITCH_COPY } from "@/lib/template-renderer";
 
@@ -160,7 +161,7 @@ export async function queueNewsletterSend(
     }),
     prisma.adBooking.findMany({
       where: { date, status: "approved" },
-      include: { sponsor: { select: { businessName: true } } },
+      include: { sponsor: { select: { businessName: true, logoUrl: true } } },
     }),
   ]);
 
@@ -216,6 +217,12 @@ export async function queueNewsletterSend(
       ctaLabel: b.ctaLabel,
       imageUrl: b.imageUrl,
     }));
+
+  // Callouts scheduled for this issue date (Admin > Sponsors > Bookings).
+  // One per issue is enforced at booking time; extras render stacked so
+  // a paid placement is never silently dropped.
+  const calloutBookings = dateBookings.filter((b) => b.type === "callout");
+  const callouts = calloutBookings.map(toCalloutItem);
 
   // Presenting Partnerships: active partners for this city. Logo bar gets all
   // of them; the spotlight rotates 2 per issue by day-of-year (fair round-robin).
@@ -365,7 +372,7 @@ export async function queueNewsletterSend(
   const htmlBody = renderTemplate(
     blocks,
     articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-    { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
+    { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, callouts, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
     willSend ? { baseUrl: appUrl, sign: signTrackingUrl } : undefined,
     events,
     pollsMap,
@@ -415,7 +422,7 @@ export async function queueNewsletterSend(
     renderTemplate(
       blocks,
       articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-      { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
+      { spotlights, presentingSponsor, presentingPartners, presentingSpotlight, inArticleAds, callouts, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
       undefined,
       events,
       pollsMap,
@@ -457,6 +464,7 @@ export async function queueNewsletterSend(
   });
 
   if (willSend) await markPlacementsDelivered(placements);
+  if (willSend) await markCalloutsDelivered(calloutBookings.map((b) => b.id), newsletterSend.id);
 
   // Link polls to this send
   if (pollsMap.size > 0 && db.poll) {

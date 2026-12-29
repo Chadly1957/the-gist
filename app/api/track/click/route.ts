@@ -13,6 +13,7 @@ export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
   const recipientId = searchParams.get("r");
   const boardPostId = searchParams.get("b");
+  const adBookingId = searchParams.get("a");
   const target = searchParams.get("u");
   const type = searchParams.get("t") || "other";
   const label = searchParams.get("l");
@@ -22,7 +23,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Invalid tracking link" }, { status: 400 });
   }
 
-  if (recipientId || boardPostId) {
+  if (recipientId || boardPostId || adBookingId) {
     try {
       // Workspace comes from the recipient or the board post, never the
       // query string, so Effingham clicks are not filed under Decatur.
@@ -40,12 +41,25 @@ export async function GET(req: NextRequest) {
         });
         if (recipient) workspaceId = recipient.workspaceId;
       }
+      // Callout clicks: only attribute to a booking in the same city as
+      // the recipient, so a tampered id cannot file clicks cross-city.
+      let verifiedAdBookingId: string | null = null;
+      if (adBookingId) {
+        const booking = await prisma.adBooking.findUnique({
+          where: { id: adBookingId },
+          select: { workspaceId: true },
+        });
+        if (booking && booking.workspaceId === workspaceId) {
+          verifiedAdBookingId = adBookingId;
+        }
+      }
       const writes: Promise<unknown>[] = [
         prisma.linkClick.create({
           data: {
             workspaceId,
             newsletterRecipientId: recipientId || null,
             boardPostId: boardPostId || null,
+            adBookingId: verifiedAdBookingId,
             url: target,
             linkType: type,
             label,

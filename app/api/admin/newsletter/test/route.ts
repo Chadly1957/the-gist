@@ -16,6 +16,7 @@ import { hasWeatherHeaderBlock } from "@/lib/weather-header";
 import { blurbToHtml } from "@/lib/url";
 import { normalizePreheader } from "@/lib/preheader";
 import { loadIssuePlacements, insertPlacementBlocks } from "@/lib/package-placements";
+import { toCalloutItem } from "@/lib/callouts";
 
 export async function POST(req: NextRequest) {
   const session = await getAdminSession();
@@ -80,7 +81,7 @@ export async function POST(req: NextRequest) {
     }),
     prisma.adBooking.findMany({
       where: { date, status: "approved" },
-      include: { sponsor: { select: { businessName: true } } },
+      include: { sponsor: { select: { businessName: true, logoUrl: true } } },
     }),
   ]);
 
@@ -122,6 +123,10 @@ export async function POST(req: NextRequest) {
       ctaLabel: b.ctaLabel,
       imageUrl: b.imageUrl,
     }));
+
+  // Callouts for this date, same as the real send (test sends show the
+  // card but never stamp it delivered).
+  const callouts = dateBookings.filter((b) => b.type === "callout").map(toCalloutItem);
 
   const appUrl = await getWorkspaceUrl();
   const themeWs = await getWorkspace();
@@ -184,7 +189,7 @@ export async function POST(req: NextRequest) {
     renderTemplate(
       blocks,
       articles.map((a) => ({ ...a, publishedAt: a.publishedAt })),
-      { spotlights, presentingSponsor, inArticleAds, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
+      { spotlights, presentingSponsor, inArticleAds, callouts, boardItems, featuredAd: placements.featuredAd, compactReminder: placements.compactReminder, plusSupporters },
       undefined,
       events,
       undefined,

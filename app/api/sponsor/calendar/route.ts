@@ -16,14 +16,15 @@ export async function GET(req: NextRequest) {
       date: { gte: startDate, lte: endDate },
       status: { in: ["pending_review", "approved", "pending_payment"] },
     },
-    select: { date: true, type: true },
+    select: { date: true, type: true, status: true },
   });
 
-  const availability: Record<string, { inArticle: number; presenting: number }> = {};
+  const availability: Record<string, { inArticle: number; presenting: number; callout: number }> = {};
   for (const b of bookings) {
-    if (!availability[b.date]) availability[b.date] = { inArticle: 0, presenting: 0 };
+    if (!availability[b.date]) availability[b.date] = { inArticle: 0, presenting: 0, callout: 0 };
     if (b.type === "in_article") availability[b.date].inArticle++;
     if (b.type === "presenting") availability[b.date].presenting++;
+    if (b.type === "callout" && b.status === "approved") availability[b.date].callout++;
   }
 
   return NextResponse.json({ availability });

@@ -46,6 +46,8 @@ interface Booking {
   imageUrl: string | null;
   presentingBlurb: string | null;
   adminNotes: string | null;
+  deliveredAt: string | null;
+  clicks?: number;
   createdAt: string;
   sponsor: { businessName: string; contactName: string; email: string };
 }
@@ -237,16 +239,18 @@ function BookingsCalendar({
                 {dayBookings.map((b) => (
                   <div
                     key={b.id}
-                    title={`${b.sponsor.businessName} — ${b.type === "presenting" ? "Presenting" : "Standard"} (${b.status === "approved" ? "Approved" : "Pending"})`}
+                    title={`${b.sponsor.businessName} — ${b.type === "presenting" ? "Presenting" : b.type === "callout" ? "Callout" : "Standard"} (${b.status === "approved" ? "Approved" : "Pending"})`}
                     className={`text-[9px] font-bold px-1 py-px rounded leading-tight truncate ${
                       b.status === "pending_review"
                         ? "bg-amber-100 text-amber-700"
                         : b.type === "presenting"
                         ? "bg-blue-100 text-blue-700"
+                        : b.type === "callout"
+                        ? "bg-purple-100 text-purple-700"
                         : "bg-green-100 text-green-700"
                     }`}
                   >
-                    {b.type === "presenting" ? "PRE" : "STD"} · {b.sponsor.businessName.slice(0, 7)}
+                    {b.type === "presenting" ? "PRE" : b.type === "callout" ? "CAL" : "STD"} · {b.sponsor.businessName.slice(0, 7)}
                   </div>
                 ))}
               </div>
@@ -261,6 +265,9 @@ function BookingsCalendar({
         </span>
         <span className="flex items-center gap-1.5 text-[11px] text-gray-500">
           <span className="w-6 h-3 rounded bg-blue-100 inline-block shrink-0" />Approved Presenting
+        </span>
+        <span className="flex items-center gap-1.5 text-[11px] text-gray-500">
+          <span className="w-6 h-3 rounded bg-purple-100 inline-block shrink-0" />Approved Callout
         </span>
         <span className="flex items-center gap-1.5 text-[11px] text-gray-500">
           <span className="w-6 h-3 rounded bg-amber-100 inline-block shrink-0" />Pending Review
@@ -968,13 +975,19 @@ function AdminSponsorsContent() {
     setEditingSpotlightId(null);
   }
 
-  async function updateBooking(id: string, patch: object) {
-    await workspaceFetch(`/api/admin/sponsors/bookings/${id}`, {
+  async function updateBooking(id: string, patch: object): Promise<boolean> {
+    const res = await workspaceFetch(`/api/admin/sponsors/bookings/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(patch),
     });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      alert(data.error || "Booking update failed.");
+      return false;
+    }
     load();
+    return true;
   }
 
   async function duplicateBooking(b: Booking) {
@@ -1032,8 +1045,7 @@ function AdminSponsorsContent() {
   }
 
   async function saveBookingEdit(id: string) {
-    await updateBooking(id, bookingForm);
-    setEditingBookingId(null);
+    if (await updateBooking(id, bookingForm)) setEditingBookingId(null);
   }
 
   const pendingCount = spotlights.filter((s) => s.status === "pending").length + bookings.filter((b) => b.status === "pending_review").length;
@@ -1570,8 +1582,15 @@ function AdminSponsorsContent() {
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 flex-wrap mb-0.5">
                         <p className="text-sm font-semibold text-gray-800">{b.date}</p>
-                        <span className="text-xs text-gray-500 capitalize">{b.type === "in_article" ? "Standard" : "Presenting"}</span>
+                        <span className="text-xs text-gray-500 capitalize">{b.type === "in_article" ? "Standard" : b.type === "callout" ? "Callout" : "Presenting"}</span>
                         <StatusBadge status={b.status} />
+                        {b.type === "callout" && (
+                          b.deliveredAt ? (
+                            <span className="text-xs bg-green-50 text-green-700 px-1.5 py-0.5 rounded-full font-medium">Ran {b.date} · {b.clicks ?? 0} clicks</span>
+                          ) : (
+                            <span className="text-xs bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded-full font-medium">Scheduled</span>
+                          )
+                        )}
                         {b.isComp ? (
                           <span className="text-xs bg-purple-50 text-purple-700 px-1.5 py-0.5 rounded-full font-medium">Comp</span>
                         ) : b.isPaid ? (
@@ -1628,6 +1647,8 @@ function AdminSponsorsContent() {
                                 className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500">
                                 <option value="in_article">Standard</option>
                                 <option value="presenting">Presenting</option>
+                    <option value="callout">Callout</option>
+                                <option value="callout">Callout</option>
                               </select>
                             </div>
                             <div>
@@ -1757,13 +1778,19 @@ function AdminSponsorsContent() {
                               className="px-3 py-1.5 border border-gray-200 text-gray-600 rounded-lg text-xs font-semibold hover:bg-gray-100">
                               {previewId === b.id ? "Hide Preview" : "Preview"}
                             </button>
+                            {b.type === "callout" && b.status === "approved" && !b.deliveredAt && (
+                              <button onClick={() => { if (confirm(`Cancel the ${b.date} callout? It will not run.`)) updateBooking(b.id, { status: "cancelled" }); }}
+                                className="px-3 py-1.5 border border-gray-200 text-gray-600 rounded-lg text-xs font-semibold hover:bg-gray-100">
+                                Cancel Callout
+                              </button>
+                            )}
                             <button onClick={() => deleteBooking(b.id)} className="px-3 py-1.5 text-red-500 hover:text-red-700 text-xs font-semibold">
                               Delete
                             </button>
                           </div>
                           {previewId === b.id && (
                             <div className="mt-3">
-                              <SponsorPreview data={b.type === "presenting" ? { type: "presenting", businessName: b.sponsor.businessName, imageUrl: b.imageUrl ?? undefined, headline: b.headline, body: b.body, ctaLabel: b.ctaLabel, ctaUrl: b.ctaUrl, presentingBlurb: b.presentingBlurb ?? undefined } : { type: "in_article", businessName: b.sponsor.businessName, imageUrl: b.imageUrl ?? undefined, headline: b.headline, body: b.body, ctaLabel: b.ctaLabel, ctaUrl: b.ctaUrl }} />
+                              <SponsorPreview data={b.type === "presenting" ? { type: "presenting", businessName: b.sponsor.businessName, imageUrl: b.imageUrl ?? undefined, headline: b.headline, body: b.body, ctaLabel: b.ctaLabel, ctaUrl: b.ctaUrl, presentingBlurb: b.presentingBlurb ?? undefined } : b.type === "callout" ? { type: "callout", businessName: b.sponsor.businessName, imageUrl: b.imageUrl ?? undefined, headline: b.headline, body: b.body, ctaLabel: b.ctaLabel, ctaUrl: b.ctaUrl } : { type: "in_article", businessName: b.sponsor.businessName, imageUrl: b.imageUrl ?? undefined, headline: b.headline, body: b.body, ctaLabel: b.ctaLabel, ctaUrl: b.ctaUrl }} />
                             </div>
                           )}
                         </>
@@ -2004,11 +2031,17 @@ function AdminSponsorsContent() {
                   </select>
                 </div>
 
+                {newBookingForm.type === "callout" && (
+                  <p className="text-xs text-purple-700 bg-purple-50 border border-purple-100 rounded-lg px-3 py-2">
+                    Callout: standalone card between articles on each date you pick. One callout per issue. Pick all the dates now and it runs on its own each time.
+                  </p>
+                )}
+
                 {/* Date picker */}
                 <div>
                   <label className="block text-xs font-semibold text-gray-600 mb-2">Newsletter Date(s)</label>
                   <MultiDateCalendar
-                    bookingType={newBookingForm.type as "in_article" | "presenting"}
+                    bookingType={newBookingForm.type as "in_article" | "presenting" | "callout"}
                     selectedDates={newBookingDates}
                     onChange={setNewBookingDates}
                   />

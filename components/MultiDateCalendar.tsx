@@ -7,10 +7,11 @@ import { getDayDiscount } from "@/lib/discount";
 interface Availability {
   inArticle: number;
   presenting: number;
+  callout?: number;
 }
 
 interface Props {
-  bookingType: "in_article" | "presenting";
+  bookingType: "in_article" | "presenting" | "callout";
   selectedDates: string[];
   onChange: (dates: string[]) => void;
   pricePerDay?: number; // display only, in dollars
@@ -60,6 +61,7 @@ export default function MultiDateCalendar({ bookingType, selectedDates, onChange
     if (!a) return true;
     if (bookingType === "in_article") return a.inArticle < 2;
     if (bookingType === "presenting") return a.presenting < 1;
+    if (bookingType === "callout") return (a.callout ?? 0) < 1;
     return true;
   }
 
