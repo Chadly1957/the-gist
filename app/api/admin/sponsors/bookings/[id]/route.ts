@@ -12,7 +12,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
   const body = await req.json();
   const existing = await prisma.adBooking.findUnique({ where: { id: params.id } });
   if (!existing) return NextResponse.json({ error: "Booking not found." }, { status: 404 });
-  const { status, isPaid, adminNotes, type, date, headline, body: adBody, ctaUrl, ctaLabel, imageUrl, presentingBlurb } = body;
+  const { status, isPaid, isComp, adminNotes, type, date, headline, body: adBody, ctaUrl, ctaLabel, imageUrl, presentingBlurb } = body;
 
   const data: Record<string, unknown> = {};
   if (status !== undefined) {
@@ -20,6 +20,7 @@ export async function PATCH(req: NextRequest, { params }: { params: { id: string
     if (status === "approved") data.approvedAt = new Date();
   }
   if (isPaid !== undefined) data.isPaid = isPaid;
+  if (isComp !== undefined) data.isComp = isComp === true;
   if (adminNotes !== undefined) data.adminNotes = adminNotes;
   if (type !== undefined) data.type = type;
   if (date !== undefined) data.date = date;

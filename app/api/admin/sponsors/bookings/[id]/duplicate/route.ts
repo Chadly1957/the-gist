@@ -31,6 +31,7 @@ export async function POST(_req: NextRequest, { params }: { params: { id: string
       presentingBlurb: original.presentingBlurb,
       status: "pending_review",
       isPaid: false,
+      isComp: original.isComp,
     },
     include: {
       sponsor: { select: { businessName: true, contactName: true, email: true } },
