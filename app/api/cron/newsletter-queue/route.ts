@@ -10,6 +10,13 @@ import {
   validateComposePayload,
   scheduledRecoveryAction,
 } from "@/lib/newsletter-scheduling";
+import {
+  SEND_CHUNK_SIZE,
+  RETRY_BACKOFF_MS,
+  failureDisposition,
+  paceDelayMs,
+  type SendFailureInfo,
+} from "@/lib/send-pacing";
 
 export const dynamic = "force-dynamic";
 
@@ -48,6 +55,51 @@ type QueuedSend = {
   processingStartedAt: Date | null;
 };
 
+type RecipientRow = {
+  id: string;
+  email: string;
+  subscriberId: string | null;
+  sendAttempts: number;
+};
+
+// Terminal bookkeeping for a send with nobody left sendable. Unknown =
+// claimed, unrecorded, no definite refusal: provider outcome genuinely
+// unknown, never auto-resent. Failed = claimed, unrecorded, provider
+// explicitly refused (definite): known not-sent, reason on the row.
+async function finalizeSend(send: QueuedSend, total: number) {
+  const recorded = await prisma.newsletterRecipient.count({
+    where: { newsletterSendId: send.id, resendEmailId: { not: null } },
+  });
+  const unknown = await prisma.newsletterRecipient.count({
+    where: {
+      newsletterSendId: send.id,
+      resendEmailId: null,
+      claimedAt: { not: null },
+      sendFailureDefinite: false,
+    },
+  });
+  const failed = total - recorded - unknown;
+  const parts: string[] = [];
+  if (unknown > 0)
+    parts.push(
+      `${unknown} recipient(s) were claimed but the provider result is unknown. They were NOT resent automatically, to prevent duplicates. Check before any manual resend.`
+    );
+  if (failed > 0)
+    parts.push(
+      `${failed} recipient(s) were refused by the provider and not delivered (reason recorded on each recipient).`
+    );
+  await prisma.newsletterSend.update({
+    where: { id: send.id },
+    data: {
+      status: "sent",
+      recipientCount: recorded,
+      processingStartedAt: null,
+      sendError: parts.length ? parts.join(" ") : null,
+    },
+  });
+  return { status: 200, sent: recorded, remaining: 0, unknown, failed };
+}
+
 // Send the remaining recipients of one queued send. Recipients that already
 // have a resendEmailId were accepted by the provider and are never re-sent,
 // so a run killed halfway (deploy, timeout) resumes cleanly on the next run.
@@ -59,30 +111,14 @@ async function processSend(send: QueuedSend) {
   // recipients had an unknown provider outcome (crash mid-batch or an
   // ambiguous failure); they are NEVER auto-resent. No double sends,
   // ever (Chad, Dec 28, 2026). The unknown count is surfaced on the
-  // send row instead.
+  // send row instead. One exception, added Dec 29: a recipient the
+  // provider DEFINITELY refused (SMTP reply code, e.g. SES throttling)
+  // was not accepted, so unclaiming and retrying it cannot double-send.
   const pendingCount = await prisma.newsletterRecipient.count({
     where: { newsletterSendId: send.id, resendEmailId: null, claimedAt: null },
   });
 
-  if (pendingCount === 0) {
-    const recorded = await prisma.newsletterRecipient.count({
-      where: { newsletterSendId: send.id, resendEmailId: { not: null } },
-    });
-    const unknown = total - recorded;
-    await prisma.newsletterSend.update({
-      where: { id: send.id },
-      data: {
-        status: "sent",
-        recipientCount: recorded,
-        processingStartedAt: null,
-        sendError:
-          unknown > 0
-            ? `${unknown} recipient(s) were claimed but the provider result is unknown. They were NOT resent automatically, to prevent duplicates. Check before any manual resend.`
-            : null,
-      },
-    });
-    return { status: 200, sent: recorded, remaining: 0, unknown };
-  }
+  if (pendingCount === 0) return finalizeSend(send, total);
 
   const allSettings = Object.fromEntries(
     (await prisma.setting.findMany()).map((r) => [r.key, r.value])
@@ -96,41 +132,25 @@ async function processSend(send: QueuedSend) {
     return { status: 500, error: "no email client configured" };
   }
 
+  const client = emailClient;
   const appUrl = await getWorkspaceUrl();
   const dealsCopy = (send.dealsCopy as DealsCopy | null) ?? DEALS_DEFAULT_COPY;
   const dealsMaps = await loadDealsVariantMaps(send.workspaceId);
 
-  // Claim-before-send, in small chunks. Each chunk is claimed atomically
-  // (claimedAt + claimToken) BEFORE the provider sees it, then only the
-  // rows this invocation actually won are mailed. A crash anywhere after
-  // the claim leaves those recipients claimed-and-unrecorded, excluded
-  // from every future run: at most a few missed emails, never a double.
-  const CHUNK = 10;
+  // Pacing (Dec 29, 2026): chunk starts stay at least 1.1s apart, so
+  // the send rate cannot exceed ~9.09/second no matter how fast the
+  // provider answers. Before this, per-chunk sendBatch calls reset
+  // the SMTP pool's rateLimit every chunk and Dec 28 sends ran
+  // ~24-26/second into SES's 14/second ceiling. See lib/send-pacing.ts.
+  let lastChunkStartedAt: number | null = null;
   let providerFailed = false;
-  for (;;) {
-    const candidates = await prisma.newsletterRecipient.findMany({
-      where: { newsletterSendId: send.id, resendEmailId: null, claimedAt: null },
-      select: { id: true },
-      take: CHUNK,
-      orderBy: { createdAt: "asc" },
-    });
-    if (candidates.length === 0) break;
 
-    const claimToken = `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
-    await prisma.newsletterRecipient.updateMany({
-      where: {
-        id: { in: candidates.map((c) => c.id) },
-        resendEmailId: null,
-        claimedAt: null,
-      },
-      data: { claimedAt: new Date(), claimToken },
-    });
-    const chunk = await prisma.newsletterRecipient.findMany({
-      where: { newsletterSendId: send.id, claimToken },
-      select: { id: true, email: true, subscriberId: true },
-    });
-    if (chunk.length === 0) continue; // another processor won these rows
-
+  // Mail one already-claimed chunk; record every outcome. Returns the
+  // rows that were definitely refused with attempts remaining, for a
+  // backed-off retry round. Those rows are unclaimed first: the
+  // provider refused them, so a retry (this run or a later cron run
+  // if this one dies) cannot double-send.
+  async function attemptChunk(chunk: RecipientRow[]): Promise<RecipientRow[]> {
     const subscriberIds = chunk
       .map((r) => r.subscriberId)
       .filter((id): id is string => !!id);
@@ -168,49 +188,140 @@ async function processSend(send: QueuedSend) {
       };
     });
 
-    const result = await emailClient.sendBatch(personalized);
+    const wait = paceDelayMs(lastChunkStartedAt, Date.now());
+    if (wait > 0) await new Promise((res) => setTimeout(res, wait));
+    lastChunkStartedAt = Date.now();
+
+    const result = await client.sendBatch(personalized);
     if (!result.success) {
       // Whole-batch failure is ambiguous: some messages may have been
-      // accepted. The chunk stays claimed and is never auto-resent.
+      // accepted. The chunk stays claimed and is never auto-resent;
+      // the reason is recorded on each row.
       providerFailed = true;
-      break;
+      await prisma.newsletterRecipient.updateMany({
+        where: { id: { in: chunk.map((r) => r.id) } },
+        data: {
+          sendAttempts: { increment: 1 },
+          sendFailure: (result.error ?? "Provider batch failed.").slice(0, 500),
+          sendFailureDefinite: false,
+        },
+      });
+      return [];
     }
+
+    const retryRows: RecipientRow[] = [];
     await Promise.all(
-      (result.data ?? []).map((d, i) =>
-        d?.id && chunk[i]
-          ? prisma.newsletterRecipient.update({
-              where: { id: chunk[i].id },
-              data: { resendEmailId: d.id },
-            })
-          : Promise.resolve()
-      )
+      chunk.map(async (row, i) => {
+        const d = (result.data ?? [])[i];
+        if (d?.id) {
+          await prisma.newsletterRecipient.update({
+            where: { id: row.id },
+            data: { resendEmailId: d.id, sendFailure: null, sendFailureDefinite: false },
+          });
+          return;
+        }
+        const failure: SendFailureInfo = d?.error ?? {
+          message: "Provider returned no message id and no error.",
+          definite: false,
+          retryable: false,
+        };
+        const disposition = failureDisposition(failure, row.sendAttempts);
+        if (disposition === "retry") {
+          await prisma.newsletterRecipient.update({
+            where: { id: row.id },
+            data: {
+              claimedAt: null,
+              claimToken: null,
+              sendAttempts: { increment: 1 },
+              sendFailure: failure.message,
+              sendFailureDefinite: true,
+            },
+          });
+          retryRows.push({ ...row, sendAttempts: row.sendAttempts + 1 });
+        } else {
+          // terminal-definite (known refusal, no more retries) or
+          // unknown-claimed (ambiguous): stays claimed either way,
+          // never auto-resent. Only the recorded kind differs.
+          await prisma.newsletterRecipient.update({
+            where: { id: row.id },
+            data: {
+              sendAttempts: { increment: 1 },
+              sendFailure: failure.message,
+              sendFailureDefinite: disposition === "terminal-definite",
+            },
+          });
+        }
+      })
     );
-    // Recipients with no provider id stay claimed (unknown outcome) and
-    // are excluded from future runs, same as a crash.
+    return retryRows;
+  }
+
+  // Claim-before-send, in small chunks. Each chunk is claimed atomically
+  // (claimedAt + claimToken) BEFORE the provider sees it, then only the
+  // rows this invocation actually won are mailed. A crash anywhere after
+  // the claim leaves those recipients claimed-and-unrecorded, excluded
+  // from every future run: at most a few missed emails, never a double.
+  async function claimChunk(candidateIds: string[]): Promise<RecipientRow[]> {
+    const claimToken = `q_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 12)}`;
+    await prisma.newsletterRecipient.updateMany({
+      where: { id: { in: candidateIds }, resendEmailId: null, claimedAt: null },
+      data: { claimedAt: new Date(), claimToken },
+    });
+    return prisma.newsletterRecipient.findMany({
+      where: { newsletterSendId: send.id, claimToken },
+      select: { id: true, email: true, subscriberId: true, sendAttempts: true },
+    });
+  }
+
+  // Rows refused this run wait for the backed-off retry rounds below,
+  // not immediate re-pickup by the main loop at full pace.
+  const deferredIds = new Set<string>();
+  let retryList: RecipientRow[] = [];
+  for (;;) {
+    const candidates = await prisma.newsletterRecipient.findMany({
+      where: {
+        newsletterSendId: send.id,
+        resendEmailId: null,
+        claimedAt: null,
+        ...(deferredIds.size ? { id: { notIn: Array.from(deferredIds) } } : {}),
+      },
+      select: { id: true },
+      take: SEND_CHUNK_SIZE,
+      orderBy: { createdAt: "asc" },
+    });
+    if (candidates.length === 0) break;
+    const chunk = await claimChunk(candidates.map((c) => c.id));
+    if (chunk.length === 0) continue; // another processor won these rows
+    const refused = await attemptChunk(chunk);
+    for (const row of refused) {
+      deferredIds.add(row.id);
+      retryList.push(row);
+    }
+    if (providerFailed) break;
+  }
+
+  // Same-run retry rounds for definite refusals (throttling), with
+  // backoff. Bounded by MAX_SEND_ATTEMPTS across runs; rows still
+  // unclaimed when this run ends are picked up by the next cron run,
+  // which is safe because the provider refused them.
+  for (const backoffMs of RETRY_BACKOFF_MS) {
+    if (retryList.length === 0 || providerFailed) break;
+    await new Promise((res) => setTimeout(res, backoffMs));
+    const nextRound: RecipientRow[] = [];
+    for (let i = 0; i < retryList.length; i += SEND_CHUNK_SIZE) {
+      const slice = retryList.slice(i, i + SEND_CHUNK_SIZE);
+      const chunk = await claimChunk(slice.map((r) => r.id));
+      if (chunk.length === 0) continue;
+      nextRound.push(...(await attemptChunk(chunk)));
+      if (providerFailed) break;
+    }
+    retryList = nextRound;
   }
 
   const stillRemaining = await prisma.newsletterRecipient.count({
     where: { newsletterSendId: send.id, resendEmailId: null, claimedAt: null },
   });
-  if (stillRemaining === 0) {
-    const recorded = await prisma.newsletterRecipient.count({
-      where: { newsletterSendId: send.id, resendEmailId: { not: null } },
-    });
-    const unknown = total - recorded;
-    await prisma.newsletterSend.update({
-      where: { id: send.id },
-      data: {
-        status: "sent",
-        recipientCount: recorded,
-        processingStartedAt: null,
-        sendError:
-          unknown > 0
-            ? `${unknown} recipient(s) were claimed but the provider result is unknown. They were NOT resent automatically, to prevent duplicates. Check before any manual resend.`
-            : null,
-      },
-    });
-    return { status: 200, sent: recorded, remaining: 0, unknown };
-  }
+  if (stillRemaining === 0) return finalizeSend(send, total);
   if (Date.now() - new Date(send.sentAt).getTime() > STUCK_AFTER_MS) {
     await prisma.newsletterSend.update({
       where: { id: send.id },
