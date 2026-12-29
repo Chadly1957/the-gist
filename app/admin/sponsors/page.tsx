@@ -112,6 +112,9 @@ interface SponsorInvoiceRow {
   id: string;
   kind: string;
   amountCents: number;
+  title: string | null;
+  description: string | null;
+  dueAt: string | null;
   status: string;
   hostedInvoiceUrl: string | null;
   stripeSubscriptionId: string | null;
@@ -129,6 +132,7 @@ const INVOICE_KIND_LABELS: Record<string, string> = {
   package_local_visibility: "Local Visibility package",
   package_customer_action: "Customer Action package",
   package_presenting_partner: "Presenting Partner package",
+  custom: "Custom invoice",
 };
 
 // "MMM d - MMM d" for a Monday weekStart, e.g. "Sep 28 - Oct 2".
@@ -618,8 +622,18 @@ function AdminSponsorsContent() {
 
   // Admin-sent sponsor invoices (Invoices tab + Send invoice modal).
   const [invoices, setInvoices] = useState<SponsorInvoiceRow[]>([]);
-  const [invoiceTarget, setInvoiceTarget] = useState<{ sponsorId: string; spotlightId?: string; businessName: string } | null>(null);
-  const [invoiceForm, setInvoiceForm] = useState({ kind: "premium_directory", weekStart: "" });
+  const [invoiceTarget, setInvoiceTarget] = useState<{ sponsorId: string; spotlightId?: string; businessName: string; email?: string } | null>(null);
+  const [invoiceForm, setInvoiceForm] = useState({
+    kind: "premium_directory",
+    weekStart: "",
+    title: "",
+    amount: "",
+    details: "",
+    daysUntilDue: "7",
+    // One key per modal open, reused on every submit attempt, so a
+    // double-click or retry can never email a second custom invoice.
+    idempotencyKey: "",
+  });
   const [invoiceSubmitting, setInvoiceSubmitting] = useState(false);
   const [invoiceError, setInvoiceError] = useState<string | null>(null);
   const [invoiceOk, setInvoiceOk] = useState<string | null>(null);
@@ -935,9 +949,20 @@ function AdminSponsorsContent() {
   // Send invoice modal: opened from a Spotlights row (monthly items
   // attach to that listing) or a Profiles row (the sponsor's first
   // listing is used for monthly items).
-  function openInvoiceModal(target: { sponsorId: string; spotlightId?: string; businessName: string }) {
+  function openInvoiceModal(target: { sponsorId: string; spotlightId?: string; businessName: string; email?: string }) {
     setInvoiceTarget(target);
-    setInvoiceForm({ kind: "premium_directory", weekStart: weekAvail[0]?.weekStart || "" });
+    setInvoiceForm({
+      kind: "premium_directory",
+      weekStart: weekAvail[0]?.weekStart || "",
+      title: "",
+      amount: "",
+      details: "",
+      daysUntilDue: "7",
+      idempotencyKey:
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `inv-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+    });
     setInvoiceError(null);
     setInvoiceOk(null);
   }
@@ -947,6 +972,24 @@ function AdminSponsorsContent() {
     if (invoiceForm.kind === "sponsor_week" && !invoiceForm.weekStart) {
       setInvoiceError("Pick the campaign start week.");
       return;
+    }
+    if (invoiceForm.kind === "custom") {
+      if (!invoiceForm.title.trim()) {
+        setInvoiceError("Give the invoice a title.");
+        return;
+      }
+      const amt = Number(invoiceForm.amount.replace(/[$,]/g, ""));
+      if (!Number.isFinite(amt) || amt <= 0) {
+        setInvoiceError("Enter an amount over $0, like 300 or 1250.50.");
+        return;
+      }
+      if (
+        !confirm(
+          `Send a $${amt.toFixed(2)} custom invoice to ${invoiceTarget.businessName}${invoiceTarget.email ? ` (${invoiceTarget.email})` : ""}? Stripe emails it now, due in ${invoiceForm.daysUntilDue} days.`
+        )
+      ) {
+        return;
+      }
     }
     setInvoiceSubmitting(true);
     setInvoiceError(null);
@@ -959,6 +1002,15 @@ function AdminSponsorsContent() {
           spotlightId: invoiceTarget.spotlightId,
           kind: invoiceForm.kind,
           weekStart: invoiceForm.kind === "sponsor_week" ? invoiceForm.weekStart : undefined,
+          ...(invoiceForm.kind === "custom"
+            ? {
+                title: invoiceForm.title.trim(),
+                amount: invoiceForm.amount.trim(),
+                details: invoiceForm.details.trim() || undefined,
+                daysUntilDue: invoiceForm.daysUntilDue,
+                idempotencyKey: invoiceForm.idempotencyKey || undefined,
+              }
+            : {}),
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -966,7 +1018,11 @@ function AdminSponsorsContent() {
         setInvoiceError(data.error || "Could not send the invoice.");
         return;
       }
-      setInvoiceOk(`Invoice sent to ${data.invoiceSentTo || "the sponsor"}. It turns on automatically when they pay.`);
+      setInvoiceOk(
+        invoiceForm.kind === "custom"
+          ? `Custom invoice sent to ${data.invoiceSentTo || "the sponsor"}. It shows in the Invoices tab and flips to Paid when they pay. Nothing turns on automatically.`
+          : `Invoice sent to ${data.invoiceSentTo || "the sponsor"}. It turns on automatically when they pay.`
+      );
       await load();
     } catch {
       setInvoiceError("Network error.");
@@ -1856,7 +1912,7 @@ function AdminSponsorsContent() {
                                 Cancelling — runs to {s.premium.currentPeriodEnd ? new Date(s.premium.currentPeriodEnd).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }) : "end of paid month"}
                               </span>
                             )}
-                            <button onClick={() => openInvoiceModal({ sponsorId: s.sponsorId, spotlightId: s.id, businessName: s.businessName })}
+                            <button onClick={() => openInvoiceModal({ sponsorId: s.sponsorId, spotlightId: s.id, businessName: s.businessName, email: s.sponsor.email })}
                               className="px-3 py-1.5 border border-green-200 text-green-700 rounded-lg text-xs font-semibold hover:bg-green-50">
                               Send invoice
                             </button>
@@ -1899,11 +1955,15 @@ function AdminSponsorsContent() {
                       <StatusBadge status={inv.status} />
                     </div>
                     <p className="text-xs text-gray-500">
-                      {INVOICE_KIND_LABELS[inv.kind] || inv.kind} · ${(inv.amountCents / 100).toFixed(2)}{inv.kind === "sponsor_week" ? "" : "/mo"}
+                      {inv.kind === "custom" && inv.title ? inv.title : INVOICE_KIND_LABELS[inv.kind] || inv.kind} · ${(inv.amountCents / 100).toFixed(2)}{inv.kind === "sponsor_week" || inv.kind === "custom" ? "" : "/mo"}
                       {" · "}Sent {new Date(inv.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                      {inv.dueAt && inv.status === "open" ? ` · Due ${new Date(inv.dueAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}
                       {inv.paidAt ? ` · Paid ${new Date(inv.paidAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}` : ""}
                     </p>
                     <p className="text-xs text-gray-400">{inv.sponsor.contactName} ({inv.sponsor.email})</p>
+                    {inv.kind === "custom" && inv.description && (
+                      <p className="text-xs text-gray-400 mt-0.5">{inv.description}</p>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0 flex-wrap">
                     {inv.hostedInvoiceUrl && (
@@ -2230,7 +2290,7 @@ function AdminSponsorsContent() {
                       className="text-xs text-green-700 border border-green-200 rounded-lg px-3 py-1.5 hover:bg-green-50 whitespace-nowrap">
                       {copiedUpgradeId === p.id ? "Copied ✓" : "Copy upgrade link"}
                     </button>
-                    <button onClick={() => openInvoiceModal({ sponsorId: p.id, businessName: p.businessName })}
+                    <button onClick={() => openInvoiceModal({ sponsorId: p.id, businessName: p.businessName, email: p.email })}
                       className="text-xs text-green-700 border border-green-200 rounded-lg px-3 py-1.5 hover:bg-green-50 whitespace-nowrap">
                       Send Invoice
                     </button>
@@ -2252,8 +2312,9 @@ function AdminSponsorsContent() {
                   <div>
                     <h2 className="text-base font-bold text-gray-900">Send invoice</h2>
                     <p className="text-xs text-gray-500 mt-0.5">
-                      To {invoiceTarget.businessName}. Stripe emails the invoice (7 days to pay);
-                      the item turns on automatically when they pay.
+                      To {invoiceTarget.businessName}{invoiceTarget.email ? ` (${invoiceTarget.email})` : ""}.
+                      Stripe emails the invoice; package and monthly items turn on automatically
+                      when they pay. A custom invoice is billing only.
                     </p>
                   </div>
                   <button onClick={() => setInvoiceTarget(null)} className="text-gray-400 hover:text-gray-600 text-lg leading-none shrink-0">✕</button>
@@ -2272,6 +2333,7 @@ function AdminSponsorsContent() {
                     <option value="package_local_visibility">Local Visibility package — $59/mo, Decatur</option>
                     <option value="package_customer_action">Customer Action package — $149/mo, Decatur</option>
                     <option value="package_presenting_partner">Presenting Partner package — $299/mo, Decatur</option>
+                    <option value="custom">Custom invoice — your price and wording</option>
                   </select>
                   {(invoiceForm.kind === "premium_directory" || invoiceForm.kind === "starred_board") && (
                     <p className="text-xs text-gray-400 mt-1">
@@ -2294,6 +2356,58 @@ function AdminSponsorsContent() {
                       The run is held for this business while the invoice is unpaid. The ad copy starts
                       from their listing; you finalize it before the run goes live.
                     </p>
+                  </div>
+                )}
+
+                {invoiceForm.kind === "custom" && (
+                  <div className="space-y-3">
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Title</label>
+                      <input
+                        value={invoiceForm.title}
+                        onChange={(e) => setInvoiceForm((f) => ({ ...f, title: e.target.value }))}
+                        placeholder="Outdoor Living Expo sponsorship"
+                        maxLength={200}
+                        className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                      />
+                      <p className="text-xs text-gray-400 mt-1">The line item on the invoice.</p>
+                    </div>
+                    <div className="flex gap-3">
+                      <div className="flex-1">
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Amount (USD)</label>
+                        <input
+                          value={invoiceForm.amount}
+                          onChange={(e) => setInvoiceForm((f) => ({ ...f, amount: e.target.value }))}
+                          placeholder="300.00"
+                          inputMode="decimal"
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                        />
+                      </div>
+                      <div className="w-28">
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Days to pay</label>
+                        <input
+                          value={invoiceForm.daysUntilDue}
+                          onChange={(e) => setInvoiceForm((f) => ({ ...f, daysUntilDue: e.target.value }))}
+                          inputMode="numeric"
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Details (optional)</label>
+                      <textarea
+                        value={invoiceForm.details}
+                        onChange={(e) => setInvoiceForm((f) => ({ ...f, details: e.target.value }))}
+                        placeholder="What this covers, dates, anything they should see on the invoice."
+                        rows={3}
+                        maxLength={2000}
+                        className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                      />
+                      <p className="text-xs text-gray-400 mt-1">
+                        Shown on the Stripe invoice. One-time charge, no tax added, nothing turns on
+                        automatically when paid. Track it in the Invoices tab.
+                      </p>
+                    </div>
                   </div>
                 )}
 

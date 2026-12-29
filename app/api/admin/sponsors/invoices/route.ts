@@ -3,8 +3,10 @@ import { getAdminSession } from "@/lib/auth";
 import { basePrisma } from "@/lib/db-base";
 import { getWorkspace } from "@/lib/workspace";
 import Stripe from "stripe";
+import { parseCustomInvoiceInput } from "@/lib/custom-invoice-input";
 import {
   createCampaignSponsorInvoice,
+  createCustomSponsorInvoice,
   createMonthlySponsorInvoice,
   createPackageSponsorInvoice,
   isPackageInvoiceKind,
@@ -35,8 +37,11 @@ export async function GET() {
 }
 
 // POST /api/admin/sponsors/invoices
-// Body: { sponsorId, kind, spotlightId?, weekStart? }
-// kind: "premium_directory" | "starred_board" | "sponsor_week".
+// Body: { sponsorId, kind, spotlightId?, weekStart?, ...custom fields }
+// kind: "premium_directory" | "starred_board" | "sponsor_week" |
+// "package_*" | "custom". Custom adds { title, amount (dollars),
+// details?, daysUntilDue?, idempotencyKey? }: a one-off invoice with
+// Chad's own price and wording that turns nothing on when paid.
 // Creates the purchase in its pending state plus a Stripe invoice that
 // Stripe emails to the business (7 days to pay). Paying the invoice is
 // what turns the item on; see lib/sponsor-invoicing.ts and the webhook.
@@ -54,13 +59,18 @@ export async function POST(req: NextRequest) {
     kind?: string;
     spotlightId?: string;
     weekStart?: string;
+    title?: string;
+    amount?: string | number;
+    details?: string;
+    daysUntilDue?: string | number;
+    idempotencyKey?: string;
   };
 
   const sponsorId = body.sponsorId?.trim();
   if (!sponsorId) return NextResponse.json({ error: "A sponsor is required." }, { status: 400 });
-  if (!isSponsorInvoiceKind(body.kind) && !isPackageInvoiceKind(body.kind)) {
+  if (!isSponsorInvoiceKind(body.kind) && !isPackageInvoiceKind(body.kind) && body.kind !== "custom") {
     return NextResponse.json(
-      { error: "Kind must be premium_directory, starred_board, sponsor_week, or a package kind." },
+      { error: "Kind must be premium_directory, starred_board, sponsor_week, custom, or a package kind." },
       { status: 400 }
     );
   }
@@ -77,6 +87,17 @@ export async function POST(req: NextRequest) {
   const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
 
   try {
+    if (kind === "custom") {
+      const parsed = parseCustomInvoiceInput(body);
+      if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: 400 });
+      const invoice = await createCustomSponsorInvoice({
+        stripe,
+        workspaceId: workspace.id,
+        profile,
+        ...parsed.value,
+      });
+      return NextResponse.json({ ok: true, invoice, invoiceSentTo: profile.email });
+    }
     if (isPackageInvoiceKind(kind)) {
       const invoice = await createPackageSponsorInvoice({
         stripe,

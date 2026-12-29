@@ -169,19 +169,28 @@ export async function GET(req: NextRequest) {
   // paid, with the Stripe hosted page to pay or view it. A pending
   // package client finds their invoice here instead of hunting email.
   const packageInvoices = await prisma.sponsorInvoice.findMany({
-    where: { sponsorId: profile.id, kind: { startsWith: "package_" } },
+    where: {
+      sponsorId: profile.id,
+      OR: [{ kind: { startsWith: "package_" } }, { kind: "custom" }],
+    },
     orderBy: { createdAt: "desc" },
     take: 24,
   });
   for (const inv of packageInvoices) {
+    const isCustom = inv.kind === "custom";
     const key = inv.kind.replace(/^package_/, "");
     const name = packageByKey(key)?.name || "Package";
     payments.push({
       id: `invoice-${inv.id}`,
       paidAt: (inv.paidAt ?? inv.createdAt).toISOString(),
-      weekLabel: `${name} package`,
-      tierLabel:
-        inv.status === "paid"
+      weekLabel: isCustom ? inv.title || "Custom invoice" : `${name} package`,
+      tierLabel: isCustom
+        ? inv.status === "paid"
+          ? "Custom invoice · paid"
+          : inv.status === "open"
+            ? "Custom invoice · invoice open"
+            : `Custom invoice · ${inv.status}`
+        : inv.status === "paid"
           ? "Monthly package · paid"
           : inv.status === "open"
             ? "Monthly package · invoice open"

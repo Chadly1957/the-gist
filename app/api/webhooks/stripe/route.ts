@@ -903,12 +903,39 @@ async function handleStarredBoardEvent(event: Stripe.Event, stripe: Stripe): Pro
 // SponsorInvoice record truthful when one of its invoices is paid. Only
 // the recorded invoice id matches (for monthly items that is the first,
 // activation-relevant invoice); renewal invoices no-op here.
-async function markSponsorInvoicePaid(invoiceId: unknown): Promise<void> {
-  if (typeof invoiceId !== "string" || !invoiceId) return;
-  await basePrisma.sponsorInvoice.updateMany({
+async function markSponsorInvoicePaid(invoiceId: unknown): Promise<boolean> {
+  if (typeof invoiceId !== "string" || !invoiceId) return false;
+  const res = await basePrisma.sponsorInvoice.updateMany({
     where: { stripeInvoiceId: invoiceId, status: { not: "paid" } },
     data: { status: "paid", paidAt: new Date() },
   });
+  return res.count > 0;
+}
+
+// Custom admin invoices (kind "custom") and any other recorded
+// SponsorInvoice no lifecycle handler claimed: payment flips the
+// record to paid and turns nothing on. Also keeps the record truthful
+// if the invoice is voided or marked uncollectible in Stripe. Returns
+// true only when a recorded invoice actually changed, so renewal
+// invoices (never recorded) fall through untouched.
+async function handleRecordedSponsorInvoiceEvent(event: Stripe.Event): Promise<boolean> {
+  const invoice = event.data.object as Stripe.Invoice;
+  if (typeof invoice.id !== "string" || !invoice.id) return false;
+  if (event.type === "invoice.paid") {
+    if (invoice.metadata?.kind === "custom_invoice") {
+      await markSponsorInvoicePaid(invoice.id);
+      return true;
+    }
+    return markSponsorInvoicePaid(invoice.id);
+  }
+  if (event.type === "invoice.voided" || event.type === "invoice.marked_uncollectible") {
+    const res = await basePrisma.sponsorInvoice.updateMany({
+      where: { stripeInvoiceId: invoice.id, status: { notIn: ["paid", "void", "uncollectible"] } },
+      data: { status: event.type === "invoice.voided" ? "void" : "uncollectible" },
+    });
+    return res.count > 0;
+  }
+  return false;
 }
 
 // Admin-sent campaign invoices: a one-off Stripe invoice carries no
@@ -1208,6 +1235,8 @@ export async function POST(req: NextRequest) {
   // workspaceId fail-closed check below.
   if (
     event.type === "invoice.paid" ||
+    event.type === "invoice.voided" ||
+    event.type === "invoice.marked_uncollectible" ||
     event.type === "invoice.payment_failed" ||
     event.type === "customer.subscription.updated" ||
     event.type === "customer.subscription.deleted"
@@ -1224,9 +1253,18 @@ export async function POST(req: NextRequest) {
     if (bookHandled) return NextResponse.json({ received: true, couponBook: true });
     const sponsorInvoiceHandled = await handleSponsorWeekInvoiceEvent(event);
     if (sponsorInvoiceHandled) return NextResponse.json({ received: true, sponsorWeekInvoice: true });
+    // Void/uncollectible only sync the recorded invoice status; check
+    // that before the package handler, which claims any event naming
+    // its subscription.
+    if (event.type === "invoice.voided" || event.type === "invoice.marked_uncollectible") {
+      const synced = await handleRecordedSponsorInvoiceEvent(event);
+      if (synced) return NextResponse.json({ received: true, sponsorInvoice: true });
+    }
     const { handlePackageSubscriptionEvent } = await import("@/lib/package-fulfillment");
     const packageHandled = await handlePackageSubscriptionEvent(event, stripe);
     if (packageHandled) return NextResponse.json({ received: true, packageSubscription: true });
+    const recordedHandled = await handleRecordedSponsorInvoiceEvent(event);
+    if (recordedHandled) return NextResponse.json({ received: true, sponsorInvoice: true });
     // Not a partnership or book event: fall through to normal handling.
   }
 

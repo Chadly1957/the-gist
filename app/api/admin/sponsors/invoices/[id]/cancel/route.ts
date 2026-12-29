@@ -11,6 +11,7 @@ export const dynamic = "force-dynamic";
 // holding:
 // - Campaign: voids the Stripe invoice and deletes the still-pending
 //   booking, so the run slot frees up.
+// - Custom: voids the Stripe invoice. Nothing was held, nothing frees.
 // - Premium / Starred: cancels the Stripe subscription immediately and
 //   deletes the still-pending subscription row, so the duplicate guard
 //   (and, for Starred, the cap spot) frees up.
@@ -38,7 +39,7 @@ export async function POST(_req: NextRequest, { params }: { params: Promise<{ id
 
   const stripe = process.env.STRIPE_SECRET_KEY ? new Stripe(process.env.STRIPE_SECRET_KEY) : null;
 
-  if (record.kind === "sponsor_week") {
+  if (record.kind === "sponsor_week" || record.kind === "custom") {
     if (stripe) {
       try {
         await stripe.invoices.voidInvoice(record.stripeInvoiceId);
