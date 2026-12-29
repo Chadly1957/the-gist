@@ -12,6 +12,12 @@ import { MediaKitModal, MediaKitTemplatesCard } from "@/components/admin/MediaKi
 import UrlInput from "@/components/UrlInput";
 import MultiDateCalendar from "@/components/MultiDateCalendar";
 import { PARTNER_CATEGORIES } from "@/lib/partner-categories";
+import { slugifyBusiness } from "@/lib/directory-profile";
+import {
+  EMPTY_AUTOFILL_RICH,
+  mergeAutofillFields,
+  type AutofillRichState,
+} from "@/lib/autofill-merge";
 
 interface Spotlight {
   id: string;
@@ -578,6 +584,15 @@ function AdminSponsorsContent() {
   const [addBusinessError, setAddBusinessError] = useState<string | null>(null);
   const [addBusinessOk, setAddBusinessOk] = useState<string | null>(null);
   const [addBusinessUploading, setAddBusinessUploading] = useState(false);
+  // Smart fill: same website auto-fill as the reader signup (script
+  // extraction + Qwen polish). Fills blank fields only; anything Chad
+  // typed stays. Rich directory fields ride along on submit and land
+  // on the profile via the shared creation path.
+  const [addBusinessRich, setAddBusinessRich] = useState<AutofillRichState>({ ...EMPTY_AUTOFILL_RICH });
+  const [addBusinessFillBusy, setAddBusinessFillBusy] = useState(false);
+  const [addBusinessFillNote, setAddBusinessFillNote] = useState<string | null>(null);
+  const [addBusinessFillError, setAddBusinessFillError] = useState<string | null>(null);
+  const [showAddBusinessRich, setShowAddBusinessRich] = useState(false);
   const addBusinessFileRef = useRef<HTMLInputElement>(null);
   const [editingBookingId, setEditingBookingId] = useState<string | null>(null);
   const [bookingForm, setBookingForm] = useState({ type: "in_article", date: "", headline: "", body: "", ctaUrl: "", ctaLabel: "", imageUrl: "", presentingBlurb: "", isComp: false });
@@ -1013,6 +1028,62 @@ function AdminSponsorsContent() {
     }
   }
 
+  async function runAddBusinessAutofill() {
+    const website = addBusinessForm.website.trim();
+    if (!website) {
+      setAddBusinessFillError("Enter the business website first, then smart fill.");
+      setAddBusinessFillNote(null);
+      return;
+    }
+    setAddBusinessFillBusy(true);
+    setAddBusinessFillError(null);
+    setAddBusinessFillNote(null);
+    try {
+      const res = await workspaceFetch("/api/sponsor/listing-autofill", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ website, facebookUrl: addBusinessRich.facebookUrl || "" }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || data.error) {
+        throw new Error(data.error || "Smart fill could not read that website.");
+      }
+      const merged = mergeAutofillFields(
+        {
+          businessName: addBusinessForm.businessName,
+          description: addBusinessForm.description,
+          category: addBusinessForm.category,
+          logoUrl: addBusinessForm.logoUrl,
+          phone: addBusinessForm.phone,
+        },
+        addBusinessRich,
+        data.fields || {},
+        slugifyBusiness
+      );
+      setAddBusinessForm((f) => ({ ...f, ...merged.form }));
+      setAddBusinessRich(merged.rich);
+      if (Object.values(merged.rich).some((v) => v.trim())) setShowAddBusinessRich(true);
+      setAddBusinessFillNote(
+        (data.aiUsed
+          ? "AI-polished from their website. "
+          : "Filled from their website. ") +
+        (merged.filled.length ? `Filled ${merged.filled.join(", ")}. ` : "Nothing new to fill. ") +
+        (merged.kept.length ? `Kept what you typed for ${merged.kept.join(", ")}. ` : "") +
+        (merged.filled.indexOf("logo") >= 0 && data.fields?.logoSource
+          ? `Logo found from their ${data.fields.logoSource === "facebook" ? "Facebook profile picture" : "website"}. `
+          : "") +
+        "Check it over before adding. Nothing is saved yet."
+      );
+    } catch (err) {
+      setAddBusinessFillError(
+        (err instanceof Error ? err.message : "Smart fill could not read that website.") +
+        " No problem, fill the form in by hand."
+      );
+    } finally {
+      setAddBusinessFillBusy(false);
+    }
+  }
+
   async function submitAddBusiness() {
     setAddBusinessSubmitting(true);
     setAddBusinessError(null);
@@ -1021,7 +1092,7 @@ function AdminSponsorsContent() {
       const res = await workspaceFetch("/api/admin/sponsors/spotlight", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(addBusinessForm),
+        body: JSON.stringify({ ...addBusinessForm, ...addBusinessRich }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -1039,6 +1110,10 @@ function AdminSponsorsContent() {
         description: "", category: "", ctaLabel: "Visit Website", logoUrl: "",
         status: "active", sendConfirmationEmail: false,
       });
+      setAddBusinessRich({ ...EMPTY_AUTOFILL_RICH });
+      setAddBusinessFillNote(null);
+      setAddBusinessFillError(null);
+      setShowAddBusinessRich(false);
       await load();
     } catch {
       setAddBusinessError("Network error.");
@@ -1424,6 +1499,26 @@ function AdminSponsorsContent() {
                 {addBusinessOk && <p className="mt-3 text-sm text-green-700">{addBusinessOk}</p>}
                 {showAddBusiness && (
                   <div className="mt-4 space-y-3">
+                    <div className="border border-green-100 bg-green-50 rounded-xl px-4 py-3">
+                      <p className="text-sm font-semibold text-gray-900">Website / link * and smart fill</p>
+                      <p className="text-xs text-gray-600 mt-0.5 mb-2">
+                        Same auto-fill as the public signup: reads their site, AI-polishes the copy, and
+                        fills blank fields only. Anything you typed stays. You review before adding.
+                      </p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <UrlInput value={addBusinessForm.website}
+                          onChange={(val) => setAddBusinessForm((f) => ({ ...f, website: val }))}
+                          placeholder="theirbusiness.com"
+                          className="flex-1 px-3 py-1.5 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-green-500" />
+                        <button type="button" onClick={runAddBusinessAutofill}
+                          disabled={addBusinessFillBusy || addBusinessSubmitting}
+                          className="px-4 py-2 bg-green-700 hover:bg-green-800 disabled:opacity-50 text-white rounded-lg font-semibold text-sm">
+                          {addBusinessFillBusy ? "Reading their website..." : "Smart fill"}
+                        </button>
+                      </div>
+                      {addBusinessFillError && <p className="text-sm text-red-600 mt-2">{addBusinessFillError}</p>}
+                      {addBusinessFillNote && <p className="text-sm text-green-800 mt-2">{addBusinessFillNote}</p>}
+                    </div>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className="block text-xs font-semibold text-gray-600 mb-1">Business name *</label>
@@ -1447,12 +1542,6 @@ function AdminSponsorsContent() {
                         <label className="block text-xs font-semibold text-gray-600 mb-1">Phone (optional)</label>
                         <input type="tel" value={addBusinessForm.phone}
                           onChange={(e) => setAddBusinessForm((f) => ({ ...f, phone: e.target.value }))}
-                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
-                      </div>
-                      <div>
-                        <label className="block text-xs font-semibold text-gray-600 mb-1">Website / link *</label>
-                        <UrlInput value={addBusinessForm.website}
-                          onChange={(val) => setAddBusinessForm((f) => ({ ...f, website: val }))}
                           className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
                       </div>
                       <div>
@@ -1513,11 +1602,94 @@ function AdminSponsorsContent() {
                         Email the business its portal link
                       </label>
                     </div>
+                    <div className="border-t border-gray-100 pt-3">
+                      <button type="button" onClick={() => setShowAddBusinessRich((v) => !v)}
+                        className="text-sm font-semibold text-green-700 underline">
+                        {showAddBusinessRich ? "Hide directory page details" : "Directory page details (optional, smart fill lands here)"}
+                      </button>
+                      {showAddBusinessRich && (
+                        <div className="mt-3 space-y-3">
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Listing URL slug</label>
+                              <input type="text" value={addBusinessRich.slug} placeholder="their-business-name"
+                                onChange={(e) => setAddBusinessRich((r) => ({ ...r, slug: e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, "-") }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Public phone</label>
+                              <input type="tel" value={addBusinessRich.publicPhone}
+                                onChange={(e) => setAddBusinessRich((r) => ({ ...r, publicPhone: e.target.value }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Address</label>
+                              <input type="text" value={addBusinessRich.address}
+                                onChange={(e) => setAddBusinessRich((r) => ({ ...r, address: e.target.value }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Cover photo URL</label>
+                              <UrlInput value={addBusinessRich.coverUrl}
+                                onChange={(val) => setAddBusinessRich((r) => ({ ...r, coverUrl: val }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                              {addBusinessRich.coverUrl && (
+                                <img src={addBusinessRich.coverUrl} alt="" className="mt-1.5 h-20 w-full object-cover rounded-lg border border-gray-100" />
+                              )}
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Facebook link</label>
+                              <UrlInput value={addBusinessRich.facebookUrl}
+                                onChange={(val) => setAddBusinessRich((r) => ({ ...r, facebookUrl: val }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Instagram link</label>
+                              <UrlInput value={addBusinessRich.instagramUrl}
+                                onChange={(val) => setAddBusinessRich((r) => ({ ...r, instagramUrl: val }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Badges (comma separated)</label>
+                              <input type="text" value={addBusinessRich.badges} placeholder="family-owned, locally-owned"
+                                onChange={(e) => setAddBusinessRich((r) => ({ ...r, badges: e.target.value }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Current offer</label>
+                              <input type="text" value={addBusinessRich.currentOffer}
+                                onChange={(e) => setAddBusinessRich((r) => ({ ...r, currentOffer: e.target.value }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Long about</label>
+                            <textarea value={addBusinessRich.aboutLong} rows={4} maxLength={4000}
+                              onChange={(e) => setAddBusinessRich((r) => ({ ...r, aboutLong: e.target.value }))}
+                              className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Offerings (one per line)</label>
+                              <textarea value={addBusinessRich.offerings} rows={3}
+                                onChange={(e) => setAddBusinessRich((r) => ({ ...r, offerings: e.target.value }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                            <div>
+                              <label className="block text-xs font-semibold text-gray-600 mb-1">Hours (one per line)</label>
+                              <textarea value={addBusinessRich.hours} rows={3} placeholder={"Monday: 9 AM - 5 PM"}
+                                onChange={(e) => setAddBusinessRich((r) => ({ ...r, hours: e.target.value }))}
+                                className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
                     {addBusinessError && <p className="text-sm text-red-600">{addBusinessError}</p>}
                     <p className="text-xs text-gray-400">
                       Same email + business name as an existing listing updates that listing instead of creating a duplicate.
                     </p>
-                    <button onClick={submitAddBusiness} disabled={addBusinessSubmitting || addBusinessUploading}
+                    <button onClick={submitAddBusiness} disabled={addBusinessSubmitting || addBusinessUploading || addBusinessFillBusy}
                       className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-50">
                       {addBusinessSubmitting ? "Adding..." : "Add business"}
                     </button>
