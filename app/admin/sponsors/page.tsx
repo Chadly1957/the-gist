@@ -564,6 +564,21 @@ function AdminSponsorsContent() {
   // Edit forms
   const [editingSpotlightId, setEditingSpotlightId] = useState<string | null>(null);
   const [spotlightForm, setSpotlightForm] = useState({ businessName: "", logoUrl: "", description: "", ctaLabel: "", ctaUrl: "", category: "" });
+
+  // Add business by hand (Spotlights tab): same free listing the
+  // reader-facing signup creates, without leaving the admin panel.
+  // Lands in the workspace currently switched to.
+  const [showAddBusiness, setShowAddBusiness] = useState(false);
+  const [addBusinessForm, setAddBusinessForm] = useState({
+    businessName: "", contactName: "", email: "", phone: "", website: "",
+    description: "", category: "", ctaLabel: "Visit Website", logoUrl: "",
+    status: "active", sendConfirmationEmail: false,
+  });
+  const [addBusinessSubmitting, setAddBusinessSubmitting] = useState(false);
+  const [addBusinessError, setAddBusinessError] = useState<string | null>(null);
+  const [addBusinessOk, setAddBusinessOk] = useState<string | null>(null);
+  const [addBusinessUploading, setAddBusinessUploading] = useState(false);
+  const addBusinessFileRef = useRef<HTMLInputElement>(null);
   const [editingBookingId, setEditingBookingId] = useState<string | null>(null);
   const [bookingForm, setBookingForm] = useState({ type: "in_article", date: "", headline: "", body: "", ctaUrl: "", ctaLabel: "", imageUrl: "", presentingBlurb: "", isComp: false });
   const [bookingAutoFilled, setBookingAutoFilled] = useState(false);
@@ -975,6 +990,63 @@ function AdminSponsorsContent() {
     setEditingSpotlightId(null);
   }
 
+  async function handleAddBusinessLogoUpload(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setAddBusinessUploading(true);
+    setAddBusinessError(null);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await workspaceFetch("/api/admin/upload", { method: "POST", body: fd });
+      const data = await res.json();
+      if (!res.ok) {
+        setAddBusinessError(data.error || "Logo upload failed.");
+      } else {
+        setAddBusinessForm((f) => ({ ...f, logoUrl: data.url }));
+      }
+    } catch {
+      setAddBusinessError("Logo upload failed. Check your connection.");
+    } finally {
+      setAddBusinessUploading(false);
+      if (addBusinessFileRef.current) addBusinessFileRef.current.value = "";
+    }
+  }
+
+  async function submitAddBusiness() {
+    setAddBusinessSubmitting(true);
+    setAddBusinessError(null);
+    setAddBusinessOk(null);
+    try {
+      const res = await workspaceFetch("/api/admin/sponsors/spotlight", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(addBusinessForm),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setAddBusinessError(data.error || "Could not add the business.");
+        return;
+      }
+      const name = data.listing?.businessName || addBusinessForm.businessName;
+      setAddBusinessOk(
+        data.listingCreated
+          ? `${name} added (${data.listing?.status || addBusinessForm.status})${data.confirmationSent ? ", confirmation email sent" : ""}.`
+          : `${name} already had a listing, so it was updated instead of duplicated (${data.listing?.status || addBusinessForm.status})${data.confirmationSent ? ", confirmation email sent" : ""}.`
+      );
+      setAddBusinessForm({
+        businessName: "", contactName: "", email: "", phone: "", website: "",
+        description: "", category: "", ctaLabel: "Visit Website", logoUrl: "",
+        status: "active", sendConfirmationEmail: false,
+      });
+      await load();
+    } catch {
+      setAddBusinessError("Network error.");
+    } finally {
+      setAddBusinessSubmitting(false);
+    }
+  }
+
   async function updateBooking(id: string, patch: object): Promise<boolean> {
     const res = await workspaceFetch(`/api/admin/sponsors/bookings/${id}`, {
       method: "PATCH",
@@ -1335,6 +1407,123 @@ function AdminSponsorsContent() {
 
           {tab === "spotlights" && (
             <div className="space-y-3">
+              <div className="bg-white rounded-xl border border-gray-200 p-4">
+                <div className="flex items-center justify-between gap-3 flex-wrap">
+                  <div>
+                    <h2 className="text-lg font-semibold text-gray-900">Add a business</h2>
+                    <p className="text-xs text-gray-500">
+                      Creates the same free Community Partner listing as the public signup page, in the
+                      workspace you are switched to{workspaceName ? ` (${workspaceName})` : ""}. Switch workspace first for the other city.
+                    </p>
+                  </div>
+                  <button onClick={() => { setShowAddBusiness((v) => !v); setAddBusinessError(null); }}
+                    className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800">
+                    {showAddBusiness ? "Close" : "+ Add business"}
+                  </button>
+                </div>
+                {addBusinessOk && <p className="mt-3 text-sm text-green-700">{addBusinessOk}</p>}
+                {showAddBusiness && (
+                  <div className="mt-4 space-y-3">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Business name *</label>
+                        <input type="text" value={addBusinessForm.businessName}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, businessName: e.target.value }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Contact name *</label>
+                        <input type="text" value={addBusinessForm.contactName}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, contactName: e.target.value }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Contact email *</label>
+                        <input type="email" value={addBusinessForm.email}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, email: e.target.value }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Phone (optional)</label>
+                        <input type="tel" value={addBusinessForm.phone}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, phone: e.target.value }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Website / link *</label>
+                        <UrlInput value={addBusinessForm.website}
+                          onChange={(val) => setAddBusinessForm((f) => ({ ...f, website: val }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Directory category</label>
+                        <select value={addBusinessForm.category}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, category: e.target.value }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white">
+                          <option value="">No category yet</option>
+                          {PARTNER_CATEGORIES.map((c) => (
+                            <option key={c.slug} value={c.slug}>{c.label}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <label className="block text-xs font-semibold text-gray-600 mb-1">Description * (300 characters max)</label>
+                      <textarea value={addBusinessForm.description} rows={2} maxLength={300}
+                        onChange={(e) => setAddBusinessForm((f) => ({ ...f, description: e.target.value }))}
+                        className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 resize-none" />
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Button label</label>
+                        <input type="text" value={addBusinessForm.ctaLabel}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, ctaLabel: e.target.value }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Logo URL (optional)</label>
+                        <UrlInput value={addBusinessForm.logoUrl}
+                          onChange={(val) => setAddBusinessForm((f) => ({ ...f, logoUrl: val }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500" />
+                        <div className="mt-1.5 flex items-center gap-3">
+                          <input ref={addBusinessFileRef} type="file" accept="image/*" className="hidden"
+                            id="add-business-logo-upload" onChange={handleAddBusinessLogoUpload} />
+                          <label htmlFor="add-business-logo-upload"
+                            className="text-xs font-semibold text-green-700 underline cursor-pointer">
+                            {addBusinessUploading ? "Uploading..." : "Upload a logo instead"}
+                          </label>
+                          {addBusinessForm.logoUrl && (
+                            <img src={addBusinessForm.logoUrl} alt="" className="w-10 h-10 rounded-lg object-contain border border-gray-100" />
+                          )}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Status</label>
+                        <select value={addBusinessForm.status}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, status: e.target.value }))}
+                          className="w-full px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500 bg-white">
+                          <option value="active">Active (live in rotation and directory)</option>
+                          <option value="pending">Pending (held back until approved)</option>
+                        </select>
+                      </div>
+                      <label className="flex items-end gap-2 pb-1.5 text-sm text-gray-700">
+                        <input type="checkbox" checked={addBusinessForm.sendConfirmationEmail}
+                          onChange={(e) => setAddBusinessForm((f) => ({ ...f, sendConfirmationEmail: e.target.checked }))}
+                          className="h-4 w-4" />
+                        Email the business its portal link
+                      </label>
+                    </div>
+                    {addBusinessError && <p className="text-sm text-red-600">{addBusinessError}</p>}
+                    <p className="text-xs text-gray-400">
+                      Same email + business name as an existing listing updates that listing instead of creating a duplicate.
+                    </p>
+                    <button onClick={submitAddBusiness} disabled={addBusinessSubmitting || addBusinessUploading}
+                      className="px-4 py-2 bg-green-700 text-white rounded-lg text-sm font-semibold hover:bg-green-800 disabled:opacity-50">
+                      {addBusinessSubmitting ? "Adding..." : "Add business"}
+                    </button>
+                  </div>
+                )}
+              </div>
               {spotlights.length === 0 && <p className="text-sm text-gray-400">No spotlight listings yet.</p>}
               {spotlights.map((s) => (
                 <div key={s.id} className="bg-white rounded-xl border border-gray-200">
