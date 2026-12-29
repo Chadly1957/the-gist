@@ -250,6 +250,15 @@ model NewsletterRecipient {
   // such recipients are never auto-resent (no double sends, ever).
   claimedAt        DateTime?
   claimToken       String?
+  // Provider failure record (Dec 29, 2026 pacing fix). sendFailure is
+  // the verbatim reason, never discarded. sendFailureDefinite=true
+  // means the provider explicitly refused the message (not accepted),
+  // so it is a known failure, not an unknown outcome; retryable
+  // definite refusals are unclaimed and retried with backoff, bounded
+  // by sendAttempts. Ambiguous failures stay claimed, definite=false.
+  sendAttempts     Int            @default(0)
+  sendFailure      String?
+  sendFailureDefinite Boolean     @default(false)
   openedAt         DateTime?
   openCount        Int            @default(0)
   clickedAt        DateTime?

@@ -1,5 +1,12 @@
 import { workspaceEnv, getWorkspace } from "@/lib/workspace";
 import nodemailer from "nodemailer";
+import {
+  classifyHttpFailure,
+  classifySmtpFailure,
+  classifyTransportFailure,
+  paceDelayMs,
+  type SendFailureInfo,
+} from "@/lib/send-pacing";
 
 export interface EmailAttachment {
   filename: string;
@@ -71,7 +78,7 @@ export class ResendClient {
   }
 
   async sendBatch(emails: EmailPayload[]): Promise<SendResult> {
-    const results: Array<{ id?: string }> = [];
+    const results: Array<{ id?: string; error?: SendFailureInfo }> = [];
     let failures = 0;
 
     // Resend batch endpoint accepts up to 100 per request
@@ -100,7 +107,8 @@ export class ResendClient {
           const text = await res.text().catch(() => res.statusText);
           console.error(`[resend] batch failed HTTP ${res.status}:`, text);
           failures += chunk.length;
-          results.push(...chunk.map(() => ({ id: undefined })));
+          const failure = classifyHttpFailure(res.status, text);
+          results.push(...chunk.map(() => ({ id: undefined, error: failure })));
         } else {
           const data = await res.json();
           const ids: Array<{ id?: string }> = (data.data || []).map((d: { id?: string }) => ({ id: d.id }));
@@ -109,7 +117,8 @@ export class ResendClient {
       } catch (err) {
         console.error("[resend] batch error:", String(err));
         failures += chunk.length;
-        results.push(...chunk.map(() => ({ id: undefined })));
+        const failure = classifyTransportFailure(err);
+        results.push(...chunk.map(() => ({ id: undefined, error: failure })));
       } finally {
         clearTimeout(timeout);
       }
@@ -150,7 +159,10 @@ export class ResendClient {
 
 interface SendResult {
   success: boolean;
-  data?: Array<{ id?: string }>;
+  // Per-recipient outcome, same order as input. A missing id ALWAYS
+  // carries the failure reason (Dec 29, 2026: discarded SMTP errors
+  // turned SES throttling into 337 unexplained unknowns).
+  data?: Array<{ id?: string; error?: SendFailureInfo }>;
   error?: string;
 }
 
@@ -184,7 +196,7 @@ export class UnosendClient {
     }
   }
 
-  async sendEmail(payload: EmailPayload): Promise<{ success: boolean; error?: string }> {
+  async sendEmail(payload: EmailPayload): Promise<{ success: boolean; error?: string; failure?: SendFailureInfo }> {
     try {
       const res = await this.post({
         from: this.from,
@@ -206,18 +218,18 @@ export class UnosendClient {
         const text = await res.text().catch(() => res.statusText);
         const msg = `Unosend HTTP ${res.status}: ${text}`;
         console.error("[unosend] send failed:", msg);
-        return { success: false, error: msg };
+        return { success: false, error: msg, failure: classifyHttpFailure(res.status, text) };
       }
       return { success: true };
     } catch (err) {
       const msg = String(err);
       console.error("[unosend] send error:", msg);
-      return { success: false, error: msg };
+      return { success: false, error: msg, failure: classifyTransportFailure(err) };
     }
   }
 
   async sendBatch(emails: EmailPayload[]): Promise<SendResult> {
-    const results: Array<{ id?: string }> = [];
+    const results: Array<{ id?: string; error?: SendFailureInfo }> = [];
     let failures = 0;
 
     for (let i = 0; i < emails.length; i += 5) {
@@ -226,7 +238,7 @@ export class UnosendClient {
         chunk.map(async (e) => {
           const r = await this.sendEmail(e);
           if (!r.success) failures++;
-          return { id: r.success ? "sent" : undefined };
+          return r.success ? { id: "sent" } : { id: undefined, error: r.failure };
         })
       );
       results.push(...chunkResults);
@@ -317,31 +329,39 @@ export class SmtpEmailClient {
 
   async sendBatch(emails: EmailPayload[]): Promise<SendResult> {
     const t = this.createTransport(true);
-    const results: Array<{ id?: string }> = [];
+    const results: Array<{ id?: string; error?: SendFailureInfo }> = [];
     let failures = 0;
     try {
-      // Process in chunks of 10. Combined with the pool's rateLimit: 10 this
-      // keeps us well under SES's 14 messages/second ceiling. Firing all emails
-      // in a single Promise.all would overrun the rate limit and silently drop
-      // the overflow while consuming the entire serverless function timeout.
+      // Process in chunks of 10, chunk STARTS at least
+      // SEND_CHUNK_INTERVAL_MS (1.1s) apart: max ~9.09 messages/second
+      // even if sends return instantly, safely under SES's 14/s
+      // ceiling. The pause must be start-to-start, not a fixed sleep
+      // after each chunk, and it must live here AND in the queue loop:
+      // Dec 28, 2026 the queue called sendBatch once per 10-email
+      // chunk, the old after-chunk pause never fired, each call's
+      // fresh pool reset rateLimit, and sends ran ~24-26/s into SES
+      // throttling. See lib/send-pacing.ts.
+      let lastChunkStartedAt: number | null = null;
       for (let i = 0; i < emails.length; i += 10) {
+        const wait = paceDelayMs(lastChunkStartedAt, Date.now());
+        if (wait > 0) await new Promise((res) => setTimeout(res, wait));
+        lastChunkStartedAt = Date.now();
         const chunk = emails.slice(i, i + 10);
         const chunkResults = await Promise.all(
           chunk.map(({ to, subject, htmlBody, textBody, headers }) =>
             t
               .sendMail({ from: this.from, to, subject, html: htmlBody, text: textBody, headers })
               .then((info) => ({ id: info.messageId as string | undefined }))
-              .catch(() => {
+              .catch((err) => {
                 failures++;
-                return { id: undefined as string | undefined };
+                // Never discard the reason: an SMTP reply code is a
+                // definite refusal (safe to retry), a dropped
+                // connection is ambiguous (never auto-resent).
+                return { id: undefined as string | undefined, error: classifySmtpFailure(err) };
               })
           )
         );
         results.push(...chunkResults);
-        if (i + 10 < emails.length) {
-          // 800 ms between chunks → ~12.5 emails/second, safely under 14/s
-          await new Promise((res) => setTimeout(res, 800));
-        }
       }
       if (failures > 0) {
         console.error(`[smtp] sendBatch: ${failures}/${emails.length} sends failed`);
