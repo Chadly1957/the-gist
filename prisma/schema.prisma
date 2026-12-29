@@ -623,8 +623,14 @@ model SponsorInvoice {
   sponsor              SponsorProfile    @relation(fields: [sponsorId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
   spotlightId          String?
   spotlight            SpotlightListing? @relation(fields: [spotlightId, workspaceId], references: [id, workspaceId], onDelete: Cascade)
-  kind                 String // premium_directory | starred_board | sponsor_week
+  kind                 String // premium_directory | starred_board | sponsor_week | package_* | custom
   amountCents          Int
+  // Custom invoices only: Chad's title/details/due date, mirrored on the
+  // Stripe invoice so the admin list and portal can show what was billed
+  // without opening Stripe.
+  title                String?
+  description          String?
+  dueAt                DateTime?
   stripeInvoiceId      String            @unique
   stripeCustomerId     String
   stripeSubscriptionId String?

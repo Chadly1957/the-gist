@@ -418,6 +418,149 @@ export async function createCampaignSponsorInvoice(args: {
   }
 }
 
+// Custom invoice: Chad's own title, amount, and wording, one-off, for
+// deals that do not fit a package (a negotiated expo sponsorship, a
+// one-time placement, a make-good). Same one-off shape as the campaign
+// invoice: draft -> line item -> finalize -> Stripe emails it. Paying
+// it turns NOTHING on automatically; the webhook only flips the
+// SponsorInvoice record to paid. Fulfillment is whatever Chad agreed
+// with the business, done by hand.
+//
+// Idempotency: the modal generates one key per open and reuses it on
+// every submit attempt, so a double-click or a retried request returns
+// the same Stripe invoice instead of emailing a second one. The
+// SponsorInvoice stripeInvoiceId unique constraint is the backstop: if
+// a retry finds the record already written, it returns that record.
+export async function createCustomSponsorInvoice(args: {
+  stripe: Stripe;
+  workspaceId: string;
+  profile: InvoiceProfile;
+  title: string;
+  amountCents: number;
+  details: string | null;
+  daysUntilDue: number;
+  idempotencyKey: string | null;
+}) {
+  const { stripe, workspaceId, profile, title, amountCents, details, daysUntilDue, idempotencyKey } = args;
+  const idem = (suffix: string) =>
+    idempotencyKey ? { idempotencyKey: `${idempotencyKey}:${suffix}` } : undefined;
+
+  let stripeInvoiceId: string | null = null;
+  try {
+    const customerId = await getOrCreateSponsorCustomer(stripe, profile);
+    // The modal promises the invoice goes to the profile email. A reused
+    // Stripe customer can carry an older email, so sync it first; if
+    // that fails, stop before creating an invoice to the wrong inbox.
+    const customer = await stripe.customers.retrieve(customerId);
+    if (!("deleted" in customer && customer.deleted)) {
+      if (customer.email !== profile.email || customer.name !== profile.businessName) {
+        await stripe.customers.update(customerId, {
+          email: profile.email,
+          name: profile.businessName,
+        });
+      }
+    }
+    const draft = await stripe.invoices.create(
+      {
+        customer: customerId,
+        collection_method: "send_invoice",
+        days_until_due: daysUntilDue,
+        description: details || title,
+        ...(details ? { footer: details } : {}),
+        metadata: {
+          workspaceId,
+          kind: "custom_invoice",
+          sponsorId: profile.id,
+          businessName: profile.businessName,
+        },
+      },
+      idem("invoice")
+    );
+    stripeInvoiceId = draft.id;
+
+    // A retried submit with the same key lands here with the invoice
+    // already finalized/sent and recorded. Return the existing record
+    // instead of adding a second line item or re-sending.
+    const existing = await basePrisma.sponsorInvoice.findUnique({
+      where: { stripeInvoiceId: draft.id },
+    });
+    if (existing) return existing;
+
+    // A retry can also find the invoice already finalized but not yet
+    // recorded (the first attempt died between the two). Reuse it as-is;
+    // never add a second line item to a finalized invoice.
+    let finalized: Stripe.Invoice;
+    if (draft.status === "draft") {
+      await stripe.invoiceItems.create(
+        {
+          customer: customerId,
+          invoice: draft.id,
+          amount: amountCents,
+          currency: "usd",
+          description: title,
+        },
+        idem("item")
+      );
+      finalized = await stripe.invoices.finalizeInvoice(draft.id, undefined, idem("finalize"));
+    } else if (draft.status === "open") {
+      finalized = draft;
+    } else {
+      throw new SponsorInvoiceError(
+        "That invoice attempt is no longer sendable. Close this and start a fresh invoice.",
+        409
+      );
+    }
+    let sent = finalized;
+    try {
+      sent = await stripe.invoices.sendInvoice(draft.id);
+    } catch (err) {
+      console.error(`Custom invoice ${draft.id} finalized but explicit send failed:`, err);
+    }
+    const dueDate = sent.due_date ?? finalized.due_date;
+
+    try {
+      return await basePrisma.sponsorInvoice.create({
+        data: {
+          workspaceId,
+          sponsorId: profile.id,
+          spotlightId: null,
+          kind: "custom",
+          amountCents,
+          title,
+          description: details,
+          dueAt: dueDate ? new Date(dueDate * 1000) : null,
+          stripeInvoiceId: draft.id,
+          stripeCustomerId: customerId,
+          stripeSubscriptionId: null,
+          bookingId: null,
+          status: sent.status ?? finalized.status ?? "open",
+          hostedInvoiceUrl: sent.hosted_invoice_url ?? finalized.hosted_invoice_url ?? null,
+        },
+      });
+    } catch (err) {
+      // Lost a race with a concurrent retry: the record exists, the
+      // invoice was sent once. Return it rather than erroring.
+      const raced = await basePrisma.sponsorInvoice.findUnique({
+        where: { stripeInvoiceId: draft.id },
+      });
+      if (raced) return raced;
+      throw err;
+    }
+  } catch (err) {
+    if (stripeInvoiceId) {
+      // Only void when no record was written; a recorded invoice is a
+      // live bill Chad can cancel from the Invoices tab.
+      const recorded = await basePrisma.sponsorInvoice
+        .findUnique({ where: { stripeInvoiceId }, select: { id: true } })
+        .catch(() => null);
+      if (!recorded) {
+        await stripe.invoices.voidInvoice(stripeInvoiceId).catch(() => {});
+      }
+    }
+    throw err;
+  }
+}
+
 // Advertising packages by invoice (Decatur). A package is a monthly
 // send-invoice subscription at the package price. Fulfillment is
 // automated through the entitlement ledger (lib/package-fulfillment):
