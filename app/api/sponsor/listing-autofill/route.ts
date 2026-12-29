@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
+import { getAdminSession } from "@/lib/auth";
 import { extractListingFromWebsite } from "@/lib/listing-autofill";
 
 export const dynamic = "force-dynamic";
@@ -7,14 +8,18 @@ export const dynamic = "force-dynamic";
 // Magic auto-fill: reads the business's own website and returns
 // suggested listing fields. Nothing is saved here; the form fills and
 // the business reviews/edits before saving as usual.
-// Two callers: the sponsor portal (magic token, 20/hour per business)
-// and the public /sponsor signup form (no account yet, stricter
-// 5/hour per IP). Returns fields only, writes nothing server-side.
-// SSRF guards live in lib/listing-autofill.ts.
+// Three callers, one shared extraction: the sponsor portal (magic
+// token, 20/hour per business), the public /sponsor signup form (no
+// account yet, stricter 5/hour per IP), and the admin Add business
+// form (Admin > Sponsors > Spotlights, admin session, 60/hour so a
+// batch of manual adds never hits the public cap). Returns fields
+// only, writes nothing server-side. SSRF guards live in
+// lib/listing-autofill.ts.
 
 const hits = new Map<string, number[]>();
 const TOKEN_MAX_PER_HOUR = 20;
 const IP_MAX_PER_HOUR = 5;
+const ADMIN_MAX_PER_HOUR = 60;
 
 function rateLimited(key: string, max: number): boolean {
   const now = Date.now();
@@ -34,7 +39,17 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "Enter your website first." }, { status: 400 });
   }
 
-  if (token) {
+  // Admin session wins over token/IP limits: Chad adding businesses
+  // by hand is trusted, just capped against a runaway loop.
+  const adminSession = await getAdminSession().catch(() => null);
+  if (adminSession) {
+    if (rateLimited("admin", ADMIN_MAX_PER_HOUR)) {
+      return NextResponse.json(
+        { error: "Auto-fill limit reached for this hour. Try again later." },
+        { status: 429 }
+      );
+    }
+  } else if (token) {
     const profile = await prisma.sponsorProfile.findUnique({
       where: { magicToken: token },
       select: { id: true },
