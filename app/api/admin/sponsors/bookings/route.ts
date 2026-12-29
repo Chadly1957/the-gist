@@ -3,7 +3,8 @@ import { prisma } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
 import { getDayDiscount } from "@/lib/discount";
 import { presentingSlotFree } from "@/lib/sponsor-weeks";
-import { DEFAULT_WORKSPACE_ID } from "@/lib/workspace-constants";
+import { calloutSlotFree } from "@/lib/callouts";
+import { getWorkspace } from "@/lib/workspace";
 
 export const dynamic = "force-dynamic";
 
@@ -19,14 +20,40 @@ export async function POST(req: NextRequest) {
   if (!profileId || !type || bookingDates.length === 0 || !headline || !body || !ctaUrl || !ctaLabel) {
     return NextResponse.json({ error: "Missing required fields." }, { status: 400 });
   }
+  if (!["presenting", "in_article", "callout"].includes(type)) {
+    return NextResponse.json({ error: "Unknown booking type." }, { status: 400 });
+  }
+  for (const d of bookingDates) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) {
+      return NextResponse.json({ error: `Invalid date: ${d}` }, { status: 400 });
+    }
+  }
+  // Same date picked twice in the multi-date modal would double-book.
+  const uniqueDates = Array.from(new Set(bookingDates));
+  const workspace = await getWorkspace();
+  const resolvedStatusEarly = status || "approved";
 
   // Presenting is a hard cap: 1 per issue, no exceptions, on any path
   // including admin. Reject before creating anything.
   if (type === "presenting") {
-    for (const d of bookingDates) {
-      if (!(await presentingSlotFree(DEFAULT_WORKSPACE_ID, d))) {
+    for (const d of uniqueDates) {
+      if (!(await presentingSlotFree(workspace.id, d))) {
         return NextResponse.json(
           { error: `Presenting slot is already taken for ${d}. Hard cap: 1 per issue, no exceptions.` },
+          { status: 409 }
+        );
+      }
+    }
+  }
+
+  // Callout is one per issue, same hard-cap shape as Presenting: a
+  // second approved callout on a date is rejected before creating
+  // anything, with the date named so Chad can pick another.
+  if (type === "callout" && resolvedStatusEarly === "approved") {
+    for (const d of uniqueDates) {
+      if (!(await calloutSlotFree(workspace.id, d))) {
+        return NextResponse.json(
+          { error: `A callout is already scheduled for ${d}. One callout per issue; pick another date or cancel that one first.` },
           { status: 409 }
         );
       }
@@ -36,13 +63,13 @@ export async function POST(req: NextRequest) {
   const profile = await prisma.sponsorProfile.findUnique({ where: { id: profileId } });
   if (!profile) return NextResponse.json({ error: "Sponsor not found." }, { status: 404 });
 
-  const discountPct = getDayDiscount(bookingDates.length);
+  const discountPct = getDayDiscount(uniqueDates.length);
   const resolvedStatus = status || "approved";
   const approvedAt = resolvedStatus === "approved" ? new Date() : null;
   const comp = isComp === true;
 
   const bookings = await Promise.all(
-    bookingDates.map((d) =>
+    uniqueDates.map((d) =>
       prisma.adBooking.create({
         data: {
           sponsorId: profile.id,

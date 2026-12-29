@@ -99,6 +99,22 @@ export async function GET() {
       }
     }
 
+    // Callout click counts per booking (LinkClick.adBookingId).
+    let calloutClicks = new Map<string, number>();
+    try {
+      const clickRows = await prisma.linkClick.groupBy({
+        by: ["adBookingId"],
+        where: { linkType: "callout", adBookingId: { not: null } },
+        _count: { _all: true },
+      });
+      for (const row of clickRows) {
+        if (row.adBookingId) calloutClicks.set(row.adBookingId, row._count._all);
+      }
+    } catch {
+      // adBookingId column not migrated yet; clicks show as 0.
+      calloutClicks = new Map();
+    }
+
     const workspace = await getWorkspace();
 
     return NextResponse.json({
@@ -108,7 +124,7 @@ export async function GET() {
       starredCount: starredRows.length,
       starredMax: STARRED_MAX_SPOTS,
       premiumCount: premiumRows.length,
-      bookings,
+      bookings: bookings.map((b) => ({ ...b, clicks: calloutClicks.get(b.id) ?? 0 })),
       profiles: profiles.map((p) => ({
         ...p,
         portalUrl: `${appUrl}/sponsor/portal?token=${p.magicToken}`,

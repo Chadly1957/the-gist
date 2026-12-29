@@ -155,12 +155,14 @@ const SPONSOR_TYPE_LABELS: Record<string, string> = {
   spotlight: "Community Partner",
   presenting_sponsor: "Presenting Sponsor",
   in_article_ad: "Standard Ad",
+  callout: "Callout",
 };
 
-const SPONSOR_TYPE_ORDER = ["presenting_sponsor", "in_article_ad", "spotlight"] as const;
+const SPONSOR_TYPE_ORDER = ["presenting_sponsor", "in_article_ad", "callout", "spotlight"] as const;
 const SPONSOR_TYPE_COLORS: Record<string, { bg: string; text: string; badge: string; bar: string }> = {
   presenting_sponsor: { bg: "bg-purple-50", text: "text-purple-700", badge: "bg-purple-100 text-purple-700", bar: "bg-purple-500" },
   in_article_ad:      { bg: "bg-blue-50",   text: "text-blue-700",   badge: "bg-blue-100 text-blue-700",     bar: "bg-blue-500"   },
+  callout:            { bg: "bg-purple-50", text: "text-purple-700", badge: "bg-purple-100 text-purple-700", bar: "bg-purple-500" },
   spotlight:          { bg: "bg-green-50",  text: "text-green-700",  badge: "bg-green-100 text-green-700",   bar: "bg-green-500"  },
 };
 

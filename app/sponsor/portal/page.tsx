@@ -1262,7 +1262,7 @@ function PortalContent() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-0.5">
                             <p className="text-sm font-semibold text-gray-800">{b.date}</p>
-                            <span className="text-xs text-gray-400 capitalize">{b.type === "in_article" ? "Standard" : "Presenting"}</span>
+                            <span className="text-xs text-gray-400 capitalize">{b.type === "in_article" ? "Standard" : b.type === "callout" ? "Callout" : "Presenting"}</span>
                           </div>
                           <p className="text-xs text-gray-400" title={b.headline}>{truncateWords(b.headline, 80)}</p>
                         </div>

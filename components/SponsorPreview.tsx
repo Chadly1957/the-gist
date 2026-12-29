@@ -32,7 +32,17 @@ export type PresentingPreviewData = {
   presentingBlurb?: string;
 };
 
-export type SponsorPreviewData = SpotlightPreviewData | InArticlePreviewData | PresentingPreviewData;
+export type CalloutPreviewData = {
+  type: "callout";
+  businessName?: string;
+  imageUrl?: string;
+  headline: string;
+  body: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+};
+
+export type SponsorPreviewData = SpotlightPreviewData | InArticlePreviewData | PresentingPreviewData | CalloutPreviewData;
 
 function SpotlightCard({ data }: { data: SpotlightPreviewData }) {
   return (
@@ -129,6 +139,38 @@ function PresentingCard({ data }: { data: PresentingPreviewData }) {
   );
 }
 
+function CalloutCard({ data }: { data: CalloutPreviewData }) {
+  return (
+    <div style={{ padding: "20px 40px" }}>
+      <table role="presentation" width="100%" cellPadding={0} cellSpacing={0} style={{ border: "2px solid #166534", borderRadius: 10, borderCollapse: "separate", background: "#ffffff" }}>
+        <tbody>
+          <tr>
+            <td width={88} valign="top" style={{ padding: "16px 0 16px 16px" }}>
+              {data.imageUrl ? (
+                <img src={data.imageUrl} alt={data.businessName || ""} width={72} height={72} style={{ display: "block", width: 72, height: 72, borderRadius: 8, objectFit: "contain", border: "1px solid #dcfce7" }} />
+              ) : (
+                <div style={{ width: 72, height: 72, borderRadius: 8, background: "#dcfce7" }} />
+              )}
+            </td>
+            <td valign="middle" style={{ padding: 16 }}>
+              <div style={{ fontSize: 10, fontWeight: 700, letterSpacing: 1.5, textTransform: "uppercase", color: "#166534", fontFamily: "sans-serif", marginBottom: 6 }}>Callout</div>
+              <div style={{ fontSize: 16, fontWeight: 800, color: data.headline ? "#111827" : "#9ca3af", fontFamily: "sans-serif", lineHeight: 1.25, marginBottom: 6 }}>
+                {data.headline || "Your Headline"}
+              </div>
+              <div style={{ fontSize: 13, color: data.body ? "#4b5563" : "#9ca3af", lineHeight: 1.55, fontFamily: "sans-serif", marginBottom: 12 }}>
+                {data.body || "A couple of sentences will appear here."}
+              </div>
+              <span style={{ display: "inline-block", background: "#166534", color: "#ffffff", padding: "8px 16px", borderRadius: 5, fontSize: 13, fontFamily: "sans-serif", fontWeight: 700 }}>
+                {data.ctaLabel || "Learn More"}
+              </span>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
 export default function SponsorPreview({ data }: { data: SponsorPreviewData }) {
   return (
     <div>
@@ -143,6 +185,7 @@ export default function SponsorPreview({ data }: { data: SponsorPreviewData }) {
         {data.type === "spotlight" && <SpotlightCard data={data} />}
         {data.type === "in_article" && <InArticleCard data={data} />}
         {data.type === "presenting" && <PresentingCard data={data} />}
+        {data.type === "callout" && <CalloutCard data={data} />}
       </div>
     </div>
   );

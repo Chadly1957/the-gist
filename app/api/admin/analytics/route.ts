@@ -4,7 +4,7 @@ import { getAdminSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
 
-const SPONSOR_TYPES = ["spotlight", "presenting_sponsor", "in_article_ad"];
+const SPONSOR_TYPES = ["spotlight", "presenting_sponsor", "in_article_ad", "callout"];
 
 export async function GET() {
   const session = await getAdminSession();

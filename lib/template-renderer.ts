@@ -137,6 +137,19 @@ export interface GuideSpotlightItem {
   url: string;
 }
 
+// Callout booking (Dec 2026): a standalone listing card woven between
+// articles on its scheduled date, outside Community Partners. Booked in
+// Admin > Sponsors > Bookings as AdBooking type "callout", one per issue.
+export interface CalloutItem {
+  bookingId: string;
+  businessName: string;
+  headline: string;
+  body: string;
+  ctaUrl: string;
+  ctaLabel: string;
+  logoUrl?: string | null;
+}
+
 export interface InArticleAdItem {
   businessName: string;
   headline: string;
@@ -199,7 +212,8 @@ function trackedUrl(
   url: string,
   type: string,
   label?: string,
-  boardPostId?: string
+  boardPostId?: string,
+  adBookingId?: string
 ): string {
   if (!tracking || !url) return url;
   const params = new URLSearchParams({
@@ -210,6 +224,7 @@ function trackedUrl(
   });
   if (label) params.set("l", label);
   if (boardPostId) params.set("b", boardPostId);
+  if (adBookingId) params.set("a", adBookingId);
   return `${tracking.baseUrl}/api/track/click?${params.toString()}`;
 }
 
@@ -285,13 +300,40 @@ function renderImage(
     </div>`;
 }
 
+// Approved callout card: green border, CALLOUT eyebrow, logo block left,
+// headline, a couple of sentences, one green CTA button. Fields are
+// escaped (admin-entered copy, same as featured/compact placements).
+function renderCallout(item: CalloutItem, tracking?: TrackingConfig): string {
+  const ctaUrl = item.ctaUrl
+    ? trackedUrl(tracking, item.ctaUrl, "callout", item.businessName, undefined, item.bookingId)
+    : "";
+  const name = escapeHtml(item.businessName);
+  return `
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:2px solid #166534;border-radius:10px;margin-bottom:24px;background:#ffffff;">
+      <tr>
+        <td width="88" valign="top" style="padding:16px 0 16px 16px;">
+          ${item.logoUrl
+            ? `<img src="${escapeHtml(item.logoUrl)}" alt="${name}" width="72" height="72" style="display:block;width:72px;height:72px;border-radius:8px;object-fit:contain;border:1px solid #dcfce7;" />`
+            : `<div style="width:72px;height:72px;border-radius:8px;background:#dcfce7;"></div>`}
+        </td>
+        <td valign="middle" style="padding:16px;">
+          <div style="font-size:10px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#166534;font-family:sans-serif;margin-bottom:6px;">Callout</div>
+          <div style="font-size:16px;font-weight:800;color:#111827;font-family:sans-serif;line-height:1.25;margin-bottom:6px;">${escapeHtml(item.headline || item.businessName)}</div>
+          <div style="font-size:13px;color:#4b5563;line-height:1.55;font-family:sans-serif;margin-bottom:${ctaUrl ? "12px" : "0"};">${escapeHtml(item.body)}</div>
+          ${ctaUrl ? `<a href="${ctaUrl}" style="display:inline-block;background:#166534;color:#ffffff;padding:8px 16px;border-radius:5px;text-decoration:none;font-size:13px;font-family:sans-serif;font-weight:700;">${escapeHtml(item.ctaLabel || "Learn More")}</a>` : ""}
+        </td>
+      </tr>
+    </table>`;
+}
+
 function renderArticles(
   content: Record<string, unknown>,
   articles: ArticleForRender[],
   ads: InArticleAdItem[] = [],
-  tracking?: TrackingConfig
+  tracking?: TrackingConfig,
+  callouts: CalloutItem[] = []
 ): string {
-  if (articles.length === 0 && ads.length === 0) return "";
+  if (articles.length === 0 && ads.length === 0 && callouts.length === 0) return "";
 
   const articleCards = articles.map((a) => {
     const cardUrl = trackedUrl(tracking, a.articleUrl, "article", a.title);
@@ -311,13 +353,25 @@ function renderArticles(
   const combined: string[] = [];
   const interval = ads.length > 0 ? Math.ceil(articleCards.length / (ads.length + 1)) : articleCards.length;
   let adIdx = 0;
+  // Callouts sit at a fixed spot, after the second article (or after the
+  // last one in a short issue), independent of the ad interval math so
+  // existing Standard ad positions never shift. One callout per issue is
+  // enforced at booking time; any extras still render stacked here so a
+  // paid placement is never silently dropped.
+  const calloutAfter = Math.min(2, articleCards.length);
   articleCards.forEach((card, i) => {
     combined.push(card);
+    if (i + 1 === calloutAfter) {
+      for (const c of callouts) combined.push(renderCallout(c, tracking));
+    }
     if (ads[adIdx] && (i + 1) % interval === 0) {
       combined.push(renderInArticleAd(ads[adIdx], tracking));
       adIdx++;
     }
   });
+  if (articleCards.length === 0) {
+    for (const c of callouts) combined.push(renderCallout(c, tracking));
+  }
   while (adIdx < ads.length) { combined.push(renderInArticleAd(ads[adIdx++], tracking)); }
 
   return `
@@ -1063,6 +1117,7 @@ export function renderTemplate(
     presentingPartners?: PresentingPartnerItem[];
     presentingSpotlight?: PresentingPartnerItem[];
     inArticleAds?: InArticleAdItem[];
+    callouts?: CalloutItem[];
     boardItems?: BoardItem[];
     featuredAd?: PackagePlacementItem | null;
     compactReminder?: PackagePlacementItem | null;
@@ -1079,7 +1134,7 @@ export function renderTemplate(
   preheader?: string,
   weatherHeader?: WeatherHeaderContext
 ): string {
-  const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], boardItems = [], featuredAd = null, compactReminder = null, plusSupporters = [] } = sponsors;
+  const { spotlights = [], presentingSponsor = null, presentingPartners = [], presentingSpotlight = [], inArticleAds = [], callouts = [], boardItems = [], featuredAd = null, compactReminder = null, plusSupporters = [] } = sponsors;
 
   const bodyContent = blocks
     .map((block) => {
@@ -1091,7 +1146,7 @@ export function renderTemplate(
         case "image":
           return renderImage(block.content, weatherData, weatherHeader);
         case "articles":
-          return renderArticles(block.content, articles, inArticleAds, tracking);
+          return renderArticles(block.content, articles, inArticleAds, tracking, callouts);
         case "divider":
           return renderDivider();
         case "button":
