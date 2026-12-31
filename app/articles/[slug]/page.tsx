@@ -7,6 +7,7 @@ import Link from "@/components/workspace/WorkspaceLink";
 import SiteHeader from "@/components/SiteHeader";
 import AboutGist from "@/components/AboutGist";
 import ArticleViewBeacon from "@/components/articles/ArticleViewBeacon";
+import FacebookShareButton from "@/components/articles/FacebookShareButton";
 
 export const dynamic = "force-dynamic";
 
@@ -135,6 +136,10 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
             )}
           </p>
 
+          <div className="mt-6">
+            <FacebookShareButton url={url} headline={story.headline} />
+          </div>
+
           {story.headerImageUrl && (
             <img src={story.headerImageUrl} alt={story.headline} className="w-full rounded-2xl border object-cover mt-8" />
           )}
@@ -142,6 +147,10 @@ export default async function ArticlePage({ params }: { params: Promise<{ slug: 
           {/* Body HTML is sanitized against an allowlist when saved in the
               admin API (lib/articles.ts), so it is safe to render raw. */}
           <div className="article-body mt-8" dangerouslySetInnerHTML={{ __html: story.body }} />
+
+          <div className="mt-10 border-t border-gray-200 pt-6">
+            <FacebookShareButton url={url} headline={story.headline} />
+          </div>
         </article>
         <AboutGist utmCampaign={story.slug} />
       </main>
