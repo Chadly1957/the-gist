@@ -292,15 +292,15 @@ export default function TemplatesPage() {
       {selected && (
         <div className="flex-1 flex flex-col overflow-hidden">
           {/* Toolbar */}
-          <div className="flex items-center justify-between px-6 py-3 border-b border-gray-200 bg-white shrink-0">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 md:px-6 py-3 border-b border-gray-200 bg-white shrink-0">
             <input
               value={selected.name}
               onChange={(e) =>
                 setSelected((s) => s ? { ...s, name: e.target.value } : s)
               }
-              className="font-semibold text-gray-800 text-sm bg-transparent border-0 focus:outline-none focus:border-b-2 focus:border-green-500"
+              className="min-w-0 flex-1 font-semibold text-gray-800 text-sm bg-transparent border-0 focus:outline-none focus:border-b-2 focus:border-green-500"
             />
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 onClick={() => setPreview(!preview)}
                 className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-colors border ${
