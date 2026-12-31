@@ -974,19 +974,19 @@ export default function ComposePage() {
       <div className={`${mobileTab === "compose" ? "flex" : "hidden"} md:flex flex-1 flex-col overflow-hidden`}>
         {/* Toolbar */}
         <div className="border-b border-gray-200 bg-white shrink-0">
-          <div className="flex items-center justify-between px-6 py-3 gap-4">
+          <div className="flex flex-col gap-3 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-6 md:gap-4">
             <h2 className="text-base font-bold text-gray-900 shrink-0">Compose Issue</h2>
-            <div className="flex items-center gap-2 ml-auto">
+            <div className="grid grid-cols-2 gap-2 md:flex md:items-center md:ml-auto">
               <button
                 onClick={handleResetDraft}
                 title="Clear subject, blurb, and article selections"
-                className="px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200 text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition-colors"
+                className="min-h-[44px] px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200 text-gray-400 hover:text-gray-700 hover:bg-gray-50 transition-colors whitespace-nowrap md:min-h-0"
               >
                 Reset
               </button>
               <button
                 onClick={() => setPreview(!preview)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors ${
+                className={`min-h-[44px] px-3 py-1.5 rounded-lg text-sm font-medium border transition-colors whitespace-nowrap md:min-h-0 ${
                   preview
                     ? "bg-gray-900 text-white border-gray-900"
                     : "text-gray-600 border-gray-200 hover:bg-gray-50"
@@ -996,7 +996,7 @@ export default function ComposePage() {
               </button>
               <button
                 onClick={() => { setShowTestForm((v) => !v); setSendResult(null); }}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors"
+                className="min-h-[44px] px-3 py-1.5 rounded-lg text-sm font-medium border border-gray-200 text-gray-600 hover:bg-gray-50 transition-colors whitespace-nowrap md:min-h-0"
               >
                 Send Test
               </button>
@@ -1010,14 +1010,14 @@ export default function ComposePage() {
                     setScheduleLocal(centralWallTimeValue(next));
                   }
                 }}
-                className="px-3 py-1.5 rounded-lg text-sm font-medium border border-green-200 text-green-700 hover:bg-green-50 transition-colors"
+                className="min-h-[44px] px-3 py-1.5 rounded-lg text-sm font-medium border border-green-200 text-green-700 hover:bg-green-50 transition-colors whitespace-nowrap md:min-h-0"
               >
                 Schedule Send
               </button>
               <button
                 onClick={handleSend}
                 disabled={sending}
-                className="bg-green-700 hover:bg-green-800 disabled:bg-green-300 text-white px-5 py-1.5 rounded-lg text-sm font-semibold transition-colors"
+                className="col-span-2 min-h-[48px] bg-green-700 hover:bg-green-800 disabled:bg-green-300 text-white px-5 py-1.5 rounded-lg text-sm font-semibold transition-colors whitespace-nowrap md:col-span-1 md:min-h-0"
               >
                 {sending ? "Sending…" : "Send to List"}
               </button>
@@ -1026,7 +1026,7 @@ export default function ComposePage() {
 
           {/* Inline test send form */}
           {showTestForm && (
-            <div className="px-6 pb-3 flex items-center gap-2 border-t border-gray-100 pt-3">
+            <div className="px-4 md:px-6 pb-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
               <svg className="w-4 h-4 text-gray-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
                 <path strokeLinecap="round" strokeLinejoin="round" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
               </svg>
@@ -1035,7 +1035,7 @@ export default function ComposePage() {
                 value={testEmail}
                 onChange={(e) => setTestEmail(e.target.value)}
                 placeholder="test@example.com"
-                className="flex-1 max-w-xs px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="flex-1 min-w-0 max-w-xs px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
                 onKeyDown={(e) => e.key === "Enter" && handleTestSend()}
               />
               <button
@@ -1053,7 +1053,7 @@ export default function ComposePage() {
 
           {/* Inline schedule form */}
           {showScheduleForm && (
-            <div className="px-6 pb-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
+            <div className="px-4 md:px-6 pb-3 flex flex-wrap items-center gap-2 border-t border-gray-100 pt-3">
               <label className="text-sm font-medium text-gray-700">
                 Send {workspace.name} at
               </label>
@@ -1061,7 +1061,7 @@ export default function ComposePage() {
                 type="datetime-local"
                 value={scheduleLocal}
                 onChange={(e) => setScheduleLocal(e.target.value)}
-                className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
+                className="min-w-0 flex-1 sm:flex-none px-3 py-1.5 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-green-500"
               />
               <span className="text-sm text-gray-500">Central time</span>
               <button
